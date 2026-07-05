@@ -19,8 +19,6 @@ import {
   type IncidentsFile,
   type ProviderStatus,
   type SummaryProvider,
-  buildOverallReading,
-  statusForScope,
 } from "@barometer/types";
 import { createPoller, isStale, secondsAgo, formatAgo } from "./poll.js";
 import { el, svgEl } from "./render/dom.js";
@@ -36,6 +34,7 @@ import { openProviderDialog, resolvedFor } from "./render/dialog.js";
 import { buildThemeToggle } from "./render/theme.js";
 import { buildFooter } from "./render/footer.js";
 import { readViewPrefs, writeViewPrefs, syncViewPrefsUrl, type ViewPrefs } from "./viewPrefs.js";
+import { overallForView, providerForScope, providersForView } from "./viewData.js";
 
 const SUMMARY_URL = "/status/summary.json";
 const RECENT_URL = "/history/recent.json";
@@ -121,23 +120,6 @@ function recentFor(id: string): ProviderStatus[] {
     .slice(-SPARK_SAMPLES)
     .map((sample) => sample.s[id])
     .filter((s): s is ProviderStatus => Boolean(s));
-}
-
-function providerForScope(provider: SummaryProvider, scope: ViewPrefs["scope"]): SummaryProvider {
-  const status = statusForScope(provider, scope);
-  return { ...provider, status };
-}
-
-function providersForView(data: SummaryFile, view: ViewPrefs): SummaryProvider[] {
-  const scoped = data.providers.map((provider) => providerForScope(provider, view.scope));
-  if (view.stackMode !== "stack") return scoped;
-  const selected = new Set(view.stack);
-  return scoped.filter((provider) => selected.has(provider.id));
-}
-
-function overallForView(data: SummaryFile, providers: SummaryProvider[], view: ViewPrefs): SummaryFile["overall"] {
-  if (view.stackMode === "stack") return buildOverallReading(providers, data.generatedAt);
-  return data.overallByScope?.[view.scope] ?? buildOverallReading(providers, data.generatedAt);
 }
 
 function render(): void {
