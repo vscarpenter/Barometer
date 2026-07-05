@@ -71,13 +71,17 @@ resource "aws_s3_bucket_policy" "allow_cloudfront" {
 module "engine" {
   source = "./modules/engine"
 
-  function_name          = "${var.name_prefix}-engine"
-  bucket_name            = module.storage.bucket_id
-  bucket_arn             = module.storage.bucket_arn
-  sns_topic_arn          = module.alerting.topic_arn
-  retention_recent_hours = var.retention_recent_hours
-  retention_rollup_days  = var.retention_rollup_days
-  providers_json         = var.providers_json
+  function_name                 = "${var.name_prefix}-engine"
+  bucket_name                   = module.storage.bucket_id
+  bucket_arn                    = module.storage.bucket_arn
+  sns_topic_arn                 = module.alerting.topic_arn
+  retention_recent_hours        = var.retention_recent_hours
+  retention_rollup_days         = var.retention_rollup_days
+  providers_json                = var.providers_json
+  telegram_enabled              = var.telegram_enabled
+  telegram_bot_token            = var.telegram_bot_token
+  telegram_chat_id              = var.telegram_chat_id
+  telegram_disable_notification = var.telegram_disable_notification
 }
 
 # ── Schedule: EventBridge Scheduler + invocation role ─────────────────────────

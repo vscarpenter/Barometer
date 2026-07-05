@@ -96,8 +96,8 @@ Config lives in `infra/terraform.tfvars` (gitignored values: zone id, alert emai
 - **Public static outputs.** The engine writes `/status/summary.json`, `/status/badge.svg`,
   `/history/incidents.json`, and `/history/incidents.atom`; no runtime API or scraper is needed.
 - **Alerting fires on transitions only**, 2-sample debounce, symmetric recovery. `maintenance`/`unknown`
-  are hold states (never alert, never count as recovery). Delivery sits behind a `Notifier` interface
-  (SNS now; Telegram is a small future addition).
+  are hold states (never alert, never count as recovery). Delivery sits behind a `Notifier` interface;
+  SNS is always configured and Telegram can be enabled as an additional channel.
 - **Design choices:** vanilla TS + Vite (no framework); SNS email only for v1; custom domain
   `barometer.vinny.dev`; full 11-source set.
 
@@ -136,8 +136,6 @@ semantics) and sparkline sample-window size (legibility tradeoff).
 
 ### 1. Other
 
-- **Telegram notifier** — add a `TelegramNotifier implements Notifier` behind the existing interface;
-  wire a Terraform var to select the channel. (Designed for this from day one.)
 - Revisit the two skipped hardening items if they ever bite (Azure resolved filter, sparkline window).
 
 ---

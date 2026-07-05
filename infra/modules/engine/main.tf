@@ -43,8 +43,23 @@ resource "aws_lambda_function" "engine" {
         RETENTION_ROLLUP_DAYS  = tostring(var.retention_rollup_days)
       },
       # Only inject BAROMETER_PROVIDERS_JSON when a non-empty override is supplied.
-      var.providers_json != "" ? { BAROMETER_PROVIDERS_JSON = var.providers_json } : {}
+      var.providers_json != "" ? { BAROMETER_PROVIDERS_JSON = var.providers_json } : {},
+      # Telegram is optional; keep the default deployment SNS-only and avoid
+      # putting empty secret-like values into the Lambda environment.
+      var.telegram_enabled ? {
+        TELEGRAM_ENABLED              = "true"
+        TELEGRAM_BOT_TOKEN            = var.telegram_bot_token
+        TELEGRAM_CHAT_ID              = var.telegram_chat_id
+        TELEGRAM_DISABLE_NOTIFICATION = tostring(var.telegram_disable_notification)
+      } : {}
     )
+  }
+
+  lifecycle {
+    precondition {
+      condition     = !var.telegram_enabled || (var.telegram_bot_token != "" && var.telegram_chat_id != "")
+      error_message = "telegram_bot_token and telegram_chat_id are required when telegram_enabled is true."
+    }
   }
 
   # Ensure the log group exists before Lambda can write its first log stream.

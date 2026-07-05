@@ -57,3 +57,28 @@ variable "providers_json" {
   type        = string
   default     = ""
 }
+
+variable "telegram_enabled" {
+  description = "Whether to also deliver outage/recovery alerts to Telegram."
+  type        = bool
+  default     = false
+}
+
+variable "telegram_bot_token" {
+  description = "Telegram bot token used for sendMessage when telegram_enabled is true."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "telegram_chat_id" {
+  description = "Telegram chat id, group id, or channel id used for sendMessage when telegram_enabled is true."
+  type        = string
+  default     = ""
+}
+
+variable "telegram_disable_notification" {
+  description = "Whether Telegram alerts should be sent silently."
+  type        = bool
+  default     = false
+}

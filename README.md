@@ -148,6 +148,10 @@ All tunables are Terraform variables (see [`infra/variables.tf`](./infra/variabl
 | `retention_recent_hours` | `48` | High-resolution sample window |
 | `retention_rollup_days` | `90` | Daily uptime rollup window |
 | `providers_json` | `""` | Optional JSON override of the provider list (else the compiled-in 11) |
+| `telegram_enabled` | `false` | Also send outage/recovery alerts to Telegram |
+| `telegram_bot_token` | `""` | Telegram bot token when Telegram alerts are enabled |
+| `telegram_chat_id` | `""` | Telegram chat, group, or channel id to receive alerts |
+| `telegram_disable_notification` | `false` | Send Telegram alerts silently |
 | `bucket_name` | `barometer-data` | S3 bucket (names are globally unique — change this) |
 | `name_prefix` | `barometer` | Prefix for resource names |
 
@@ -202,8 +206,11 @@ S3 writes, minimal CloudFront traffic, and SNS within the free tier.
 Alerts fire on **state transitions only**, never repeatedly while a provider stays down. A new status must
 persist for 2 consecutive checks (debounce) before it triggers; recovery requires 2 consecutive operational
 checks. `maintenance` and `unknown` are "hold" states — they never alert and never count as recovery, so
-planned work and transient fetch failures generate no noise. Default channel is SNS email; the delivery sits
-behind a `Notifier` interface so a Telegram path is a small addition later.
+planned work and transient fetch failures generate no noise. SNS email is always configured. Telegram can be
+enabled as an additional channel by setting `telegram_enabled = true`, `telegram_bot_token`, and
+`telegram_chat_id` in `infra/terraform.tfvars`. `terraform.tfvars` is gitignored, but Terraform state will
+still contain the Lambda environment value; move the token to SSM/Secrets Manager if this grows beyond a
+single-owner deployment.
 
 ## License
 

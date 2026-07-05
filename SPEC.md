@@ -15,7 +15,7 @@ spec → plan → implementation in a continuous pass (TDD, frequent commits), p
 |---|---|
 | Language | TypeScript end to end. Shared schema in `packages/types`, consumed by engine and web. |
 | Frontend | Vanilla TS + Vite. No framework runtime. Small render modules + a poll loop. |
-| Alerts | Amazon SNS email only. Delivery sits behind a `Notifier` interface; Telegram is a future `Notifier` impl, not built in v1. |
+| Alerts | Amazon SNS email by default; optional Telegram delivery behind the same `Notifier` interface. |
 | Domain | Custom domain `barometer.vinny.dev`. ACM cert in `us-east-1` + Route53 alias. Assumes the hosted zone already exists. |
 | Monitored sources (11) | AWS, Azure, GCP, Cloudflare, GitHub, OpenAI, Anthropic, Vercel, DigitalOcean, Cloudflare DNS, Google DNS. |
 | Check interval | 5 minutes (Terraform variable). |
@@ -318,7 +318,8 @@ streak, so planned work and transient fetch failures generate no alert noise.
 | alerting | hold | stay alerting; reset recovery streak |
 
 Outage alert payload: provider name, new status, active incident title, incident URL. Recovery: single notice.
-Delivery via a `Notifier` interface; v1 implements `SnsNotifier`. (No-op/console notifier used in dry-run.)
+Delivery via a `Notifier` interface; SNS is always configured and Telegram can be enabled as an additional
+channel. (No-op/console notifier used in dry-run.)
 
 ---
 
@@ -373,13 +374,13 @@ Composable modules; no wildcard IAM.
   namespace; standard logs.
 - **schedule** — EventBridge Scheduler, rate = `var.check_interval_minutes` (default 5), with a role that may
   `lambda:InvokeFunction` only the engine function.
-- **alerting** — SNS topic + email subscription (`var.alert_email`).
+- **alerting** — SNS topic + email subscription (`var.alert_email`); optional Telegram Lambda env vars.
 - **monitoring** — "watch the watcher": CloudWatch alarms on the Lambda's `Errors` and on the custom
   `RunSuccess` metric (missing/`0` for N periods → breaching). Alarm actions → the SNS topic.
 
 **Variables:** `check_interval_minutes`, `provider_config_json` (override), `retention_recent_hours` (48),
 `retention_rollup_days` (90), `domain_name` (`barometer.vinny.dev`), `route53_zone_id`, `alert_email`,
-plus `telegram_enabled` reserved (flag only; delivery not built in v1).
+`telegram_enabled`, `telegram_bot_token`, `telegram_chat_id`, `telegram_disable_notification`.
 
 ---
 
@@ -439,7 +440,7 @@ Bun workspaces. `packages/types` is the shared dependency of `engine` and `web`.
 - `engine/normalize` + `engine/aggregate`: build current snapshot + overall reading from snapshots.
 - `engine/history`: pure transforms over `recent.json`/`rollups.json` (append, trim, rollup, uptime windows).
 - `engine/alerting`: pure state-machine transition fn (old state + new snapshots → new state + notifications).
-- `engine/notifier`: `Notifier` interface + `SnsNotifier` + console notifier.
+- `engine/notifier`: `Notifier` interface + `SnsNotifier` + `TelegramNotifier` + console/composite notifier.
 - `engine/store`: S3 read/write of the JSON files (the only I/O boundary to storage).
 - `engine/run`: orchestrates a run; `engine/dryrun`: local entry calling the same orchestration sans writes/alerts.
 
@@ -455,7 +456,7 @@ are the thin I/O edges.
 3. **Statuspage adapter + http client** — fixtures + tests; prove the pattern on Cloudflare/GitHub/Vercel.
 4. **Bespoke adapters** — verify AWS/Azure/GCP endpoints by web search, then build each with fixtures + tests.
 5. **Engine assembly** — concurrency, current snapshot, history tiers, summary computation, store, dry-run.
-6. **Alerting** — state machine + debounce + `SnsNotifier`.
+6. **Alerting** — state machine + debounce + notifier delivery.
 7. **Frontend** — tokens, headline, cards, sparklines, stale guard (consult frontend skills first).
 8. **Terraform** — storage, cdn (OAC + custom domain), engine, schedule, alerting, monitoring.
 9. **README & deploy** — end-to-end deploy + teardown.
