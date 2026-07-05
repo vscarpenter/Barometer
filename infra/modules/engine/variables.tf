@@ -61,6 +61,18 @@ variable "telegram_disable_notification" {
   default     = false
 }
 
+variable "telegram_subscriptions_enabled" {
+  description = "Whether to enable the public Telegram subscription flow."
+  type        = bool
+  default     = false
+}
+
+variable "telegram_bot_username" {
+  description = "Public Telegram bot username used by the subscribe page when telegram_subscriptions_enabled is true."
+  type        = string
+  default     = ""
+}
+
 variable "bundle_dir" {
   description = "Path to the directory containing handler.mjs. Defaults to packages/engine/dist relative to the repo root."
   type        = string

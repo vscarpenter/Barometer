@@ -94,11 +94,13 @@ Config lives in `infra/terraform.tfvars` (gitignored values: zone id, alert emai
   `s3-data` (root) serves `status/*` + `history/*`. OAC locks the bucket private; ACM cert in
   us-east-1 (CloudFront requirement); Vite `base="/"`.
 - **Public static outputs.** The engine writes `/status/summary.json`, `/status/badge.svg`,
-  `/history/incidents.json`, and `/history/incidents.atom`; no runtime API or scraper is needed.
+  `/status/telegram-subscribe.json`, `/history/incidents.json`, and `/history/incidents.atom`; no runtime
+  API or scraper is needed. Public Telegram subscriber chat ids live only under `private/`.
 - **Alerting fires on transitions only**, 2-sample debounce, symmetric recovery. `maintenance`/`unknown`
   are hold states (never alert, never count as recovery). Delivery sits behind a `Notifier` interface;
-  SNS is always configured and Telegram can be enabled as an additional channel.
-- **Design choices:** vanilla TS + Vite (no framework); SNS email only for v1; custom domain
+  SNS is always configured, owner Telegram can be enabled as an additional channel, and `/subscribe.html`
+  exposes public Telegram opt-in backed by Lambda long polling.
+- **Design choices:** vanilla TS + Vite (no framework); SNS email + optional Telegram; custom domain
   `barometer.vinny.dev`; full 11-source set.
 
 ---

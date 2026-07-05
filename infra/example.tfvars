@@ -43,3 +43,10 @@ alert_email = "you@example.com"
 # telegram_bot_token = "123456789:replace-me"
 # telegram_chat_id = "-1001234567890"
 # telegram_disable_notification = false
+
+# Open a public /subscribe.html flow backed by the same Telegram bot.
+# Visitors press Start in the bot; the scheduled Lambda polls updates and stores
+# active chat ids privately under the bucket's private/ prefix. Do not configure
+# a Telegram webhook for the bot while this long-polling flow is enabled.
+# telegram_subscriptions_enabled = false
+# telegram_bot_username = "Barometer_vinny_dev_bot"

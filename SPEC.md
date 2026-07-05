@@ -15,7 +15,7 @@ spec → plan → implementation in a continuous pass (TDD, frequent commits), p
 |---|---|
 | Language | TypeScript end to end. Shared schema in `packages/types`, consumed by engine and web. |
 | Frontend | Vanilla TS + Vite. No framework runtime. Small render modules + a poll loop. |
-| Alerts | Amazon SNS email by default; optional Telegram delivery behind the same `Notifier` interface. |
+| Alerts | Amazon SNS email by default; optional owner Telegram delivery and public Telegram subscribers behind the same `Notifier` interface. |
 | Domain | Custom domain `barometer.vinny.dev`. ACM cert in `us-east-1` + Route53 alias. Assumes the hosted zone already exists. |
 | Monitored sources (11) | AWS, Azure, GCP, Cloudflare, GitHub, OpenAI, Anthropic, Vercel, DigitalOcean, Cloudflare DNS, Google DNS. |
 | Check interval | 5 minutes (Terraform variable). |
@@ -42,11 +42,13 @@ EventBridge Scheduler (every 5 min)
      /status/current.json   latest snapshot          (cache 60s)
      /status/summary.json   headline + uptime windows (cache 60s)  <- frontend polls this
      /status/badge.svg      embeddable status badge   (cache 60s)
+     /status/telegram-subscribe.json public Telegram signup config (cache 60s)
      /status/state.json     alert state machine       (internal; not served to UI)
      /history/recent.json   last 48h @ 5-min          (cache 60s)  <- frontend reads for sparklines
      /history/rollups.json  daily uptime, last 90d    (cache 60s)
      /history/incidents.json bounded incident archive  (cache 60s)
      /history/incidents.atom recent incident feed      (cache 60s)
+     /private/telegram-subscribers.json Telegram chat registry (internal; not served to UI)
      /app/...               built frontend, hashed    (immutable, 1y; index.html no-cache)
         |
         v
@@ -57,7 +59,7 @@ EventBridge Scheduler (every 5 min)
 
 **Invariants (state these as code comments where they bite):**
 
-- The scheduled Lambda is the **only writer** to `/status` and `/history`. No concurrent-write races on the JSON.
+- The scheduled Lambda is the **only writer** to `/status`, `/history`, and `/private`. No concurrent-write races on the JSON.
   The engine is stateless: it **reads** `state.json`, `recent.json`, `rollups.json` (and last `current.json` for
   conditional-GET reuse) from S3 at the start of each run, mutates them in memory, and writes them back.
 - One provider failing must **never** fail the run. That provider is marked `unknown` and the run continues.
@@ -318,8 +320,10 @@ streak, so planned work and transient fetch failures generate no alert noise.
 | alerting | hold | stay alerting; reset recovery streak |
 
 Outage alert payload: provider name, new status, active incident title, incident URL. Recovery: single notice.
-Delivery via a `Notifier` interface; SNS is always configured and Telegram can be enabled as an additional
-channel. (No-op/console notifier used in dry-run.)
+Delivery via a `Notifier` interface; SNS is always configured. Owner Telegram delivery can be enabled with a
+target chat id. Public Telegram subscribers can opt in through `/subscribe.html`; the Lambda polls Telegram
+`getUpdates`, turns `/start`/`/subscribe` into active subscriptions, turns `/stop`/`/unsubscribe` into inactive
+subscriptions, and broadcasts alerts to active chats. (No-op/console notifier used in dry-run.)
 
 ---
 
@@ -348,6 +352,9 @@ query string for shareable views.
 **Archive:** `/archive.html` reads `history/incidents.json` and renders searchable active/resolved incidents,
 including provider, impact, relevance, regions, components, dates, and safe upstream links.
 
+**Subscribe:** `/subscribe.html` reads `status/telegram-subscribe.json` and renders the public Telegram signup
+CTA when subscriptions are enabled. The page never receives chat ids or the bot token.
+
 **Behavior:** "updated Xs ago" indicator. **Stale-data guard:** if `summary.json`'s `generatedAt` is older than
 15 minutes, show a clear banner that the engine may be down (makes a dead Lambda visible instead of silently
 serving stale green). Graceful empty + error states.
@@ -363,24 +370,26 @@ swapped later without touching components. Frontend styling direction comes from
 Composable modules; no wildcard IAM.
 
 - **storage** — one S3 bucket, public access blocked, served only via CloudFront OAC. Prefixes `/app`,
-  `/status`, `/history`. Bucket policy grants the CloudFront distribution `s3:GetObject` (conditioned on the
+  `/status`, `/history`, and internal `/private`. Bucket policy grants the CloudFront distribution `s3:GetObject` (conditioned on the
   distribution ARN). Optional lifecycle rules.
 - **cdn** — CloudFront with OAC, HTTPS-only (redirect), default behavior → `/app` (SPA), short-TTL behaviors
   for `/status/*` and `/history/*`. Custom domain `barometer.vinny.dev`; ACM cert in **us-east-1** (aliased
   provider) with Route53 DNS validation + alias record.
 - **engine** — Lambda (Node 24, esbuild bundle), env vars for config, CloudWatch log group. Execution role
-  (least-privilege): `s3:GetObject`+`s3:PutObject` on **only** `/status/*` and `/history/*` of the bucket;
-  `sns:Publish` on **only** the one topic ARN; `cloudwatch:PutMetricData` conditioned on the `Barometer`
-  namespace; standard logs.
+  (least-privilege): `s3:GetObject`+`s3:PutObject` on **only** `/status/*`, `/history/*`, and `/private/*` of
+  the bucket; `sns:Publish` on **only** the one topic ARN; `cloudwatch:PutMetricData` conditioned on the
+  `Barometer` namespace; standard logs.
 - **schedule** — EventBridge Scheduler, rate = `var.check_interval_minutes` (default 5), with a role that may
   `lambda:InvokeFunction` only the engine function.
-- **alerting** — SNS topic + email subscription (`var.alert_email`); optional Telegram Lambda env vars.
+- **alerting** — SNS topic + email subscription (`var.alert_email`); optional owner Telegram and public
+  Telegram subscription Lambda env vars.
 - **monitoring** — "watch the watcher": CloudWatch alarms on the Lambda's `Errors` and on the custom
   `RunSuccess` metric (missing/`0` for N periods → breaching). Alarm actions → the SNS topic.
 
 **Variables:** `check_interval_minutes`, `provider_config_json` (override), `retention_recent_hours` (48),
 `retention_rollup_days` (90), `domain_name` (`barometer.vinny.dev`), `route53_zone_id`, `alert_email`,
-`telegram_enabled`, `telegram_bot_token`, `telegram_chat_id`, `telegram_disable_notification`.
+`telegram_enabled`, `telegram_bot_token`, `telegram_chat_id`, `telegram_disable_notification`,
+`telegram_subscriptions_enabled`, `telegram_bot_username`.
 
 ---
 
@@ -482,7 +491,8 @@ Each phase: TDD, verify, commit.
 
 - `barometer.vinny.dev` Route53 hosted zone exists in the target AWS account (cert + alias depend on it).
 - AWS/Azure/GCP endpoints confirmed in phase 4; HTML-scrape fallback only if no machine-readable source exists.
-- Telegram is out of scope for v1 (flag reserved); SNS email is the only channel.
+- Public Telegram subscription delivery uses long polling from the scheduled Lambda; switch to Telegram
+  webhooks only if signup latency or update volume outgrows the 5-minute cadence.
 - Alerting ignores `maintenance`/`unknown` and does not escalate within the down class (no re-alert on
   `degraded`→`major_outage`) — matches "no spam." Flagged here in case you want escalation later.
 - Sparkline window is a frontend constant (default: last 24h of `recent.json`).

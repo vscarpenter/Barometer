@@ -57,13 +57,15 @@ Inside the engine — what one 5-minute run actually does (fetch fan-out → nor
 
 ## Pages
 
-Three pages, served from the `/app` prefix and sharing one footer (**Home · Archive · About**):
+Four pages, served from the `/app` prefix and sharing one footer (**Home · Archive · Subscribe · About**):
 
 - **`/` — the dashboard.** The live product: the overall reading, per-provider cards, sparklines, and
   uptime windows, polling `summary.json` every 60s. It includes a US/global scope toggle and an optional
   client-side "My stack" provider filter.
 - **`/archive.html` — the incident archive.** Searchable active and resolved incidents from
   `history/incidents.json`, including region/relevance tags and safe upstream links.
+- **`/subscribe.html` — Telegram alert signup.** Public self-serve flow that reads
+  `status/telegram-subscribe.json` and links visitors to the configured Telegram bot.
 - **`/about.html` — the live About page.** What Barometer is and how it works, and doubles as the project
   overview: a live reading-band hero, the provider set, the availability rule shown as status chips, the
   pipeline, the architecture diagram, and the source.
@@ -152,6 +154,8 @@ All tunables are Terraform variables (see [`infra/variables.tf`](./infra/variabl
 | `telegram_bot_token` | `""` | Telegram bot token when Telegram alerts are enabled |
 | `telegram_chat_id` | `""` | Telegram chat, group, or channel id to receive alerts |
 | `telegram_disable_notification` | `false` | Send Telegram alerts silently |
+| `telegram_subscriptions_enabled` | `false` | Enable the public `/subscribe.html` Telegram signup flow |
+| `telegram_bot_username` | `""` | Public bot username used by the subscribe page |
 | `bucket_name` | `barometer-data` | S3 bucket (names are globally unique — change this) |
 | `name_prefix` | `barometer` | Prefix for resource names |
 
@@ -176,8 +180,8 @@ scripts/seed.sh    # invokes the Lambda once
 
 `scripts/deploy.sh` builds the web bundle and the Lambda zip, runs `terraform apply`, and syncs
 `packages/web/dist` to the `/app` prefix with the right cache headers (hashed assets immutable; the HTML
-entries — `index.html`, `archive.html`, `about.html`, and the `landing.html` redirect — re-uploaded `no-cache` and
-invalidated so deploys are picked up immediately). The engine's status/history JSON is written by the
+entries — `index.html`, `archive.html`, `subscribe.html`, `about.html`, and the `landing.html` redirect —
+re-uploaded `no-cache` and invalidated so deploys are picked up immediately). The engine's status/history JSON is written by the
 Lambda, never by the deploy.
 
 For infra-only changes (e.g. a provider upgrade or a Lambda runtime bump), `scripts/plan-apply.sh
@@ -206,11 +210,14 @@ S3 writes, minimal CloudFront traffic, and SNS within the free tier.
 Alerts fire on **state transitions only**, never repeatedly while a provider stays down. A new status must
 persist for 2 consecutive checks (debounce) before it triggers; recovery requires 2 consecutive operational
 checks. `maintenance` and `unknown` are "hold" states — they never alert and never count as recovery, so
-planned work and transient fetch failures generate no noise. SNS email is always configured. Telegram can be
-enabled as an additional channel by setting `telegram_enabled = true`, `telegram_bot_token`, and
-`telegram_chat_id` in `infra/terraform.tfvars`. `terraform.tfvars` is gitignored, but Terraform state will
-still contain the Lambda environment value; move the token to SSM/Secrets Manager if this grows beyond a
-single-owner deployment.
+planned work and transient fetch failures generate no noise. SNS email is always configured. Telegram owner
+delivery can be enabled by setting `telegram_enabled = true`, `telegram_bot_token`, and `telegram_chat_id`.
+Public Telegram signup can be enabled with `telegram_subscriptions_enabled = true`, the same
+`telegram_bot_token`, and `telegram_bot_username`. The Lambda polls Telegram updates every run, stores active
+chat ids privately under `private/telegram-subscribers.json`, and publishes only non-secret signup metadata to
+`status/telegram-subscribe.json`. Do not configure a Telegram webhook for the bot while this long-polling flow is
+enabled. `terraform.tfvars` is gitignored, but Terraform state will still contain the Lambda environment value;
+move the token to SSM/Secrets Manager if this grows beyond a single-owner deployment.
 
 ## License
 

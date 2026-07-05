@@ -5,3 +5,4 @@ export * from "./readings.js";
 export * from "./aggregate.js";
 export * from "./files.js";
 export * from "./incidents.js";
+export * from "./telegram.js";

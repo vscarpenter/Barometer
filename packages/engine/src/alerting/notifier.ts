@@ -1,24 +1,13 @@
 import { SNSClient, PublishCommand } from "@aws-sdk/client-sns";
+import type { Store } from "../store/types.js";
+import { readTelegramSubscribersFile } from "../telegramSubscriptions.js";
+import { requireEnv, sendTelegramMessage, truthy, type TelegramFetchLike } from "../telegram.js";
 import type { Notification } from "./machine.js";
 
 /** Delivery boundary. Implementations keep alert state separate from transport. */
 export interface Notifier {
   send(notification: Notification): Promise<void>;
 }
-
-type FetchLike = (
-  url: string,
-  init: {
-    method: "POST";
-    headers: Record<string, string>;
-    body: string;
-  },
-) => Promise<{
-  ok: boolean;
-  status: number;
-  json(): Promise<unknown>;
-  text(): Promise<string>;
-}>;
 
 function subjectFor(n: Notification): string {
   const text =
@@ -28,7 +17,7 @@ function subjectFor(n: Notification): string {
   return text.slice(0, 100); // SNS subject limit
 }
 
-function bodyFor(n: Notification): string {
+export function bodyFor(n: Notification): string {
   const lines =
     n.kind === "outage"
       ? [`${n.displayName} is reporting ${n.status}.`]
@@ -36,16 +25,6 @@ function bodyFor(n: Notification): string {
   if (n.incidentTitle) lines.push(`Incident: ${n.incidentTitle}`);
   if (n.incidentUrl) lines.push(n.incidentUrl);
   return lines.join("\n");
-}
-
-function truthy(value: string | undefined): boolean {
-  return value === "1" || value?.toLowerCase() === "true" || value?.toLowerCase() === "yes";
-}
-
-function requireEnv(env: Record<string, string | undefined>, name: string): string {
-  const value = env[name];
-  if (!value) throw new Error(`Missing required env var: ${name}`);
-  return value;
 }
 
 /** Collects notifications (for dry-run / tests) and logs each as structured JSON. */
@@ -96,53 +75,69 @@ export interface TelegramNotifierOptions {
   botToken: string;
   chatId: string;
   disableNotification?: boolean;
-  fetch?: FetchLike;
+  fetch?: TelegramFetchLike;
 }
 
 export class TelegramNotifier implements Notifier {
-  private readonly fetch: FetchLike;
-
-  constructor(private readonly options: TelegramNotifierOptions) {
-    this.fetch = options.fetch ?? globalThis.fetch;
-  }
+  constructor(private readonly options: TelegramNotifierOptions) {}
 
   async send(notification: Notification): Promise<void> {
-    const response = await this.fetch(`https://api.telegram.org/bot${this.options.botToken}/sendMessage`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        chat_id: this.options.chatId,
-        text: bodyFor(notification),
-        disable_notification: this.options.disableNotification ?? false,
-      }),
+    await sendTelegramMessage({
+      botToken: this.options.botToken,
+      chatId: this.options.chatId,
+      text: bodyFor(notification),
+      disableNotification: this.options.disableNotification,
+      fetch: this.options.fetch,
     });
+  }
+}
 
-    if (!response.ok) {
-      const description = await telegramErrorDescription(response);
-      throw new Error(`Telegram sendMessage failed (${response.status})${description ? `: ${description}` : ""}`);
+export interface TelegramSubscribersNotifierOptions {
+  botToken: string;
+  store: Store;
+  disableNotification?: boolean;
+  fetch?: TelegramFetchLike;
+}
+
+export class TelegramSubscribersNotifier implements Notifier {
+  constructor(private readonly options: TelegramSubscribersNotifierOptions) {}
+
+  async send(notification: Notification): Promise<void> {
+    const registry = await readTelegramSubscribersFile(this.options.store, new Date().toISOString());
+    const subscribers = registry.subscribers.filter((subscriber) => subscriber.status === "active");
+    for (const subscriber of subscribers) {
+      try {
+        await sendTelegramMessage({
+          botToken: this.options.botToken,
+          chatId: subscriber.chatId,
+          text: bodyFor(notification),
+          disableNotification: this.options.disableNotification,
+          fetch: this.options.fetch,
+        });
+      } catch (err) {
+        console.log(
+          JSON.stringify({
+            event: "telegram_subscriber_send_failed",
+            chatId: subscriber.chatId,
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+      }
     }
   }
 }
 
-async function telegramErrorDescription(response: Pick<Awaited<ReturnType<FetchLike>>, "json" | "text">): Promise<string> {
-  try {
-    const body = await response.json();
-    if (body && typeof body === "object" && "description" in body && typeof body.description === "string") {
-      return body.description;
-    }
-  } catch {
-    // Fall back to raw text below.
-  }
-  try {
-    return await response.text();
-  } catch {
-    return "";
-  }
+export interface BuildNotifierOptions {
+  store?: Store;
+  fetch?: TelegramFetchLike;
 }
 
-export function buildNotifierFromEnv(env: Record<string, string | undefined> = process.env): Notifier {
+export function buildNotifierFromEnv(
+  env: Record<string, string | undefined> = process.env,
+  options: BuildNotifierOptions = {},
+): Notifier {
   const notifiers: Notifier[] = [new SnsNotifier(requireEnv(env, "SNS_TOPIC_ARN"))];
-  const telegramEnabled = truthy(env.TELEGRAM_ENABLED) || Boolean(env.TELEGRAM_BOT_TOKEN || env.TELEGRAM_CHAT_ID);
+  const telegramEnabled = truthy(env.TELEGRAM_ENABLED) || Boolean(env.TELEGRAM_CHAT_ID);
 
   if (telegramEnabled) {
     notifiers.push(
@@ -150,6 +145,19 @@ export function buildNotifierFromEnv(env: Record<string, string | undefined> = p
         botToken: requireEnv(env, "TELEGRAM_BOT_TOKEN"),
         chatId: requireEnv(env, "TELEGRAM_CHAT_ID"),
         disableNotification: truthy(env.TELEGRAM_DISABLE_NOTIFICATION),
+        fetch: options.fetch,
+      }),
+    );
+  }
+
+  if (truthy(env.TELEGRAM_SUBSCRIPTIONS_ENABLED)) {
+    if (!options.store) throw new Error("Store is required when TELEGRAM_SUBSCRIPTIONS_ENABLED is true.");
+    notifiers.push(
+      new TelegramSubscribersNotifier({
+        botToken: requireEnv(env, "TELEGRAM_BOT_TOKEN"),
+        store: options.store,
+        disableNotification: truthy(env.TELEGRAM_DISABLE_NOTIFICATION),
+        fetch: options.fetch,
       }),
     );
   }

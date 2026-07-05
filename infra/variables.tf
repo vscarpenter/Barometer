@@ -82,3 +82,15 @@ variable "telegram_disable_notification" {
   type        = bool
   default     = false
 }
+
+variable "telegram_subscriptions_enabled" {
+  description = "Whether to enable the public Telegram subscription flow."
+  type        = bool
+  default     = false
+}
+
+variable "telegram_bot_username" {
+  description = "Public Telegram bot username used by the subscribe page when telegram_subscriptions_enabled is true."
+  type        = string
+  default     = ""
+}

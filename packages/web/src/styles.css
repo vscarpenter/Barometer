@@ -91,6 +91,18 @@ a {
   background: var(--status-operational);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--status-operational) 20%, transparent);
 }
+.masthead__link {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.masthead__link:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 
 /* New — light/dark theme toggle */
 .theme-toggle {
@@ -1045,6 +1057,178 @@ html[data-theme="dark"] .about__diagram--dark {
   margin: 0;
   padding: var(--space-5);
   text-align: center;
+}
+
+/* ── Telegram subscription page (/subscribe.html) ───────────── */
+.subscribe {
+  inline-size: 100%;
+  max-inline-size: 62rem;
+  margin-inline: auto;
+  min-inline-size: 0;
+}
+.subscribe__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block-end: var(--space-6);
+}
+.subscribe__hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 25rem);
+  align-items: center;
+  gap: clamp(var(--space-5), 5vw, var(--space-8));
+}
+.subscribe__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 3.25rem;
+  font-weight: 600;
+  line-height: 1.05;
+  color: var(--text);
+}
+.subscribe__lede {
+  margin: var(--space-3) 0 0;
+  max-inline-size: 38rem;
+  color: var(--text-muted);
+  font-size: 1.08rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.subscribe-panel {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  padding: var(--space-5);
+}
+.subscribe-panel::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  block-size: 4px;
+  background: linear-gradient(90deg, var(--brand), var(--accent));
+}
+.subscribe-panel__kicker {
+  margin: 0 0 var(--space-2);
+  color: var(--text-faint);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+.subscribe-panel__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+.subscribe-panel__status {
+  min-block-size: 3rem;
+  margin: var(--space-3) 0 0;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+.subscribe-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+}
+.subscribe-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.65rem;
+  min-inline-size: 8.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color var(--transition), border-color var(--transition),
+    color var(--transition), transform var(--transition), box-shadow var(--transition);
+}
+.subscribe-button--primary {
+  color: var(--on-brand);
+  background: var(--brand);
+  border-color: transparent;
+  box-shadow: 0 8px 20px -14px color-mix(in oklab, var(--brand) 80%, black);
+}
+.subscribe-button--primary:hover {
+  color: var(--on-brand);
+  transform: translateY(-1px);
+}
+.subscribe-button--secondary {
+  color: var(--text-muted);
+  background: var(--surface-2);
+}
+.subscribe-button--secondary:hover {
+  color: var(--text);
+}
+.subscribe-panel__count {
+  margin: var(--space-3) 0 0;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.83rem;
+  font-variant-numeric: tabular-nums;
+}
+.subscribe-panel__privacy {
+  margin: var(--space-4) 0 0;
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--border-soft);
+  color: var(--text-faint);
+  font-size: 0.82rem;
+}
+.subscribe__section {
+  margin-block-start: var(--space-8);
+}
+.subscribe__h2 {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.subscribe__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+  max-inline-size: 45rem;
+}
+.subscribe__list li {
+  position: relative;
+  padding-inline-start: var(--space-5);
+  color: var(--text-muted);
+}
+.subscribe__list li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0.65em;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+@media (max-width: 46rem) {
+  .subscribe__hero {
+    grid-template-columns: 1fr;
+  }
+  .subscribe__title {
+    font-size: 2.35rem;
+  }
+  .subscribe-panel {
+    padding: var(--space-4);
+  }
+  .subscribe-button {
+    inline-size: 100%;
+  }
 }
 
 /* ── About page live components (/about.html) ───────────────────

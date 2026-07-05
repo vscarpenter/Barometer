@@ -6,6 +6,7 @@ import {
   CompositeNotifier,
   ConsoleNotifier,
   SnsNotifier,
+  TelegramSubscribersNotifier,
   TelegramNotifier,
   type TelegramNotifierOptions,
   type Notifier,
@@ -101,6 +102,81 @@ describe("TelegramNotifier", () => {
   });
 });
 
+describe("TelegramSubscribersNotifier", () => {
+  it("broadcasts alerts to active subscribers only", async () => {
+    const store = new MemoryStore();
+    await store.writeJson(
+      "private/telegram-subscribers.json",
+      {
+        nextUpdateId: 10,
+        updatedAt: "2026-07-05T12:00:00.000Z",
+        subscribers: [
+          {
+            chatId: "1",
+            chatType: "private",
+            status: "active",
+            subscribedAt: "2026-07-05T12:00:00.000Z",
+            lastSeenAt: "2026-07-05T12:00:00.000Z",
+          },
+          {
+            chatId: "2",
+            chatType: "private",
+            status: "unsubscribed",
+            subscribedAt: "2026-07-05T12:00:00.000Z",
+            lastSeenAt: "2026-07-05T12:05:00.000Z",
+            unsubscribedAt: "2026-07-05T12:05:00.000Z",
+          },
+        ],
+      },
+      "no-store",
+    );
+    const fetch: NonNullable<TelegramNotifierOptions["fetch"]> = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+      text: async () => "",
+    }));
+
+    await new TelegramSubscribersNotifier({ botToken: "123:secret-token", store, fetch }).send(note);
+
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(JSON.parse(vi.mocked(fetch).mock.calls[0]![1].body).chat_id).toBe("1");
+  });
+
+  it("logs subscriber delivery failures without failing the alert", async () => {
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const store = new MemoryStore();
+    await store.writeJson(
+      "private/telegram-subscribers.json",
+      {
+        nextUpdateId: null,
+        updatedAt: "2026-07-05T12:00:00.000Z",
+        subscribers: [
+          {
+            chatId: "1",
+            chatType: "private",
+            status: "active",
+            subscribedAt: "2026-07-05T12:00:00.000Z",
+            lastSeenAt: "2026-07-05T12:00:00.000Z",
+          },
+        ],
+      },
+      "no-store",
+    );
+    const fetch: NonNullable<TelegramNotifierOptions["fetch"]> = vi.fn(async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ ok: false, description: "Forbidden: bot was blocked by the user" }),
+      text: async () => "",
+    }));
+
+    await expect(new TelegramSubscribersNotifier({ botToken: "123:secret-token", store, fetch }).send(note)).resolves.toBeUndefined();
+
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining("telegram_subscriber_send_failed"));
+    spy.mockRestore();
+  });
+});
+
 describe("CompositeNotifier", () => {
   it("attempts every notifier before surfacing a delivery failure", async () => {
     const sent: string[] = [];
@@ -142,5 +218,26 @@ describe("buildNotifierFromEnv", () => {
         TELEGRAM_ENABLED: "true",
       }),
     ).toThrow("Missing required env var: TELEGRAM_BOT_TOKEN");
+  });
+
+  it("adds public Telegram subscribers when subscription delivery is configured", () => {
+    const notifier = buildNotifierFromEnv(
+      {
+        SNS_TOPIC_ARN: "arn:aws:sns:us-east-1:123:barometer",
+        TELEGRAM_SUBSCRIPTIONS_ENABLED: "true",
+        TELEGRAM_BOT_TOKEN: "123:secret-token",
+      },
+      { store: new MemoryStore() },
+    );
+    expect(notifier).toBeInstanceOf(CompositeNotifier);
+  });
+
+  it("does not treat a public-subscription bot token as owner Telegram by itself", () => {
+    expect(
+      buildNotifierFromEnv({
+        SNS_TOPIC_ARN: "arn:aws:sns:us-east-1:123:barometer",
+        TELEGRAM_BOT_TOKEN: "123:secret-token",
+      }),
+    ).toBeInstanceOf(SnsNotifier);
   });
 });

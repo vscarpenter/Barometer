@@ -99,23 +99,26 @@ Config lives in `infra/terraform.tfvars` (gitignored values: zone id, alert emai
   `s3-data` (root) serves `status/*` + `history/*`. OAC locks the bucket private; ACM cert in
   us-east-1 (CloudFront requirement); Vite `base="/"`.
 - **Public static outputs.** The engine writes `/status/summary.json`, `/status/badge.svg`,
-  `/history/incidents.json`, and `/history/incidents.atom`; no runtime API or scraper is needed.
+  `/status/telegram-subscribe.json`, `/history/incidents.json`, and `/history/incidents.atom`; no runtime
+  API or scraper is needed. Public Telegram subscriber chat ids live only under `private/`.
 - **Build-time constants.** Vite `define` substitutes `__APP_VERSION__` (from
   `packages/web/package.json`) and `__BUILD_TIME__` (`new Date()` at `vite build`) into the
   bundle at compile time — a static site has no runtime version source. Bump the version by
   editing `packages/web/package.json` only (footer renders `v{version}`); "deploy date" = build
   time, distinct from the data's `generatedAt`. See [.blume/insights/web-build-time-constants.md](.blume/insights/web-build-time-constants.md).
-- **Three pages (Home · Archive · About).** `/` is the live dashboard with US/global and personal-stack
-  controls. `/archive.html` exposes searchable active/resolved incident history. `/about.html` is the
-  unified live About page (`createAboutPage()` drives a poller): live reading-band hero + the availability
-  rule as status chips, then provider set/pipeline/architecture/public-output/source sections. There was
-  briefly a separate marketing "Overview" (`landing.html`); it remains a CSP-safe meta-refresh stub →
-  `/about.html`. Don't re-add an Overview page. Rationale:
+- **Four pages (Home · Archive · Subscribe · About).** `/` is the live dashboard with US/global and
+  personal-stack controls. `/archive.html` exposes searchable active/resolved incident history.
+  `/subscribe.html` reads `/status/telegram-subscribe.json` and links to the public Telegram bot.
+  `/about.html` is the unified live About page (`createAboutPage()` drives a poller): live reading-band
+  hero + the availability rule as status chips, then provider set/pipeline/architecture/public-output/source
+  sections. There was briefly a separate marketing "Overview" (`landing.html`); it remains a CSP-safe
+  meta-refresh stub → `/about.html`. Don't re-add an Overview page. Rationale:
   [`docs/superpowers/specs/2026-06-30-about-overview-consolidation-design.md`](docs/superpowers/specs/2026-06-30-about-overview-consolidation-design.md).
 - **Alerting fires on transitions only**, 2-sample debounce, symmetric recovery. `maintenance`/`unknown`
   are hold states (never alert, never count as recovery). Delivery sits behind a `Notifier` interface;
-  SNS is always configured and Telegram can be enabled as an additional channel.
-- **Design choices:** vanilla TS + Vite (no framework); SNS email only for v1; custom domain
+  SNS is always configured, owner Telegram can be enabled as an additional channel, and `/subscribe.html`
+  exposes public Telegram opt-in backed by Lambda long polling.
+- **Design choices:** vanilla TS + Vite (no framework); SNS email + optional Telegram; custom domain
   `barometer.vinny.dev`; full 11-source set.
 
 ---
