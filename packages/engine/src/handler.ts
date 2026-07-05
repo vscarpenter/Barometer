@@ -4,9 +4,10 @@ import { fetchWithRetry } from "./http.js";
 import { buildAdapters } from "./adapters/factory.js";
 import { loadProviders } from "./config/providers.js";
 import { S3Store } from "./store/s3.js";
-import { SnsNotifier } from "./alerting/notifier.js";
+import { buildNotifierFromEnv } from "./alerting/notifier.js";
 import { runOnce } from "./run.js";
 import { buildMetrics, METRIC_NAMESPACE } from "./metrics.js";
+import { syncTelegramSubscriptionsSafe } from "./telegramSubscriptions.js";
 
 /**
  * Lambda entry point (EventBridge Scheduler trigger). Wires the S3 store + SNS
@@ -17,18 +18,21 @@ import { buildMetrics, METRIC_NAMESPACE } from "./metrics.js";
 export async function handler(): Promise<void> {
   const start = Date.now();
   const bucket = requireEnv("BUCKET");
-  const topicArn = requireEnv("SNS_TOPIC_ARN");
+  const store = new S3Store(bucket);
 
   const adapters = buildAdapters(loadProviders(process.env), {
     fetch: fetchWithRetry,
     now: () => new Date().toISOString(),
   });
 
+  // Optional feature, isolated: never aborts the monitoring run (logs instead).
+  await syncTelegramSubscriptionsSafe(store, process.env, new Date().toISOString());
+
   try {
     const summary = await runOnce({
       adapters,
-      store: new S3Store(bucket),
-      notifier: new SnsNotifier(topicArn),
+      store,
+      notifier: buildNotifierFromEnv(process.env, { store }),
       now: () => new Date(),
       retentionHours: numEnv("RETENTION_RECENT_HOURS", 48),
       retentionDays: numEnv("RETENTION_ROLLUP_DAYS", 90),

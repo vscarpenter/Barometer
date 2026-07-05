@@ -2,6 +2,7 @@ import { z } from "zod";
 import { regionsAreUsRelevant, type ProviderSnapshot, type ProviderStatus, type Incident } from "@barometer/types";
 import { fetchConditionally } from "./conditional.js";
 import type { ProviderAdapter, AdapterDeps, ProviderConfig, SnapshotFetchContext } from "./types.js";
+import { scopedStatuses } from "./relevance.js";
 
 /**
  * Adapter for Google Cloud Platform status.
@@ -82,13 +83,17 @@ export class GcpAdapter implements ProviderAdapter {
       const usRelevantStatuses = activeRaw
         .filter((i) => regionsAreUsRelevant((i.currently_affected_locations ?? []).map((l) => l.id)))
         .map((i) => STATUS_IMPACT_TO_PROVIDER_STATUS[i.status_impact] ?? "degraded");
-      const status =
+      const usStatus =
         usRelevantStatuses.length === 0 ? "operational" : worstProviderStatus(usRelevantStatuses);
+      const globalStatuses = activeRaw.map((i) => STATUS_IMPACT_TO_PROVIDER_STATUS[i.status_impact] ?? "degraded");
+      const globalStatus =
+        globalStatuses.length === 0 ? "operational" : worstProviderStatus(globalStatuses);
 
       return {
         id: this.config.id,
         displayName: this.config.displayName,
-        status,
+        status: usStatus,
+        statusByScope: scopedStatuses(usStatus, globalStatus),
         activeIncidents,
         checkedAt: this.deps.now(),
         sourceUrl: this.sourceUrl,
@@ -103,6 +108,7 @@ export class GcpAdapter implements ProviderAdapter {
       id: this.config.id,
       displayName: this.config.displayName,
       status: "unknown",
+      statusByScope: scopedStatuses("unknown"),
       activeIncidents: [],
       checkedAt: this.deps.now(),
       sourceUrl: this.sourceUrl,

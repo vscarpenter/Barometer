@@ -23,6 +23,9 @@ interface ActiveEntry {
   impact: IncidentRecord["impact"];
   url: string;
   regions?: string[];
+  relevance?: IncidentRecord["relevance"];
+  relevanceReason?: string;
+  components?: string[];
 }
 
 export function updateIncidents(
@@ -41,6 +44,9 @@ export function updateIncidents(
         impact: inc.impact,
         url: inc.url,
         ...(inc.regions ? { regions: inc.regions } : {}),
+        ...(inc.relevance ? { relevance: inc.relevance } : {}),
+        ...(inc.relevanceReason ? { relevanceReason: inc.relevanceReason } : {}),
+        ...(inc.components ? { components: inc.components } : {}),
       });
     }
   }
@@ -58,6 +64,9 @@ export function updateIncidents(
         url: cur.url,
         impact: maxImpact(rec.impact, cur.impact),
         ...(cur.regions ? { regions: cur.regions } : rec.regions ? { regions: rec.regions } : {}),
+        ...(cur.relevance ? { relevance: cur.relevance } : rec.relevance ? { relevance: rec.relevance } : {}),
+        ...(cur.relevanceReason ? { relevanceReason: cur.relevanceReason } : rec.relevanceReason ? { relevanceReason: rec.relevanceReason } : {}),
+        ...(cur.components ? { components: cur.components } : rec.components ? { components: rec.components } : {}),
         lastSeen: nowIso,
         resolvedAt: null,
       });
@@ -78,6 +87,9 @@ export function updateIncidents(
       impact: cur.impact,
       url: cur.url,
       ...(cur.regions ? { regions: cur.regions } : {}),
+      ...(cur.relevance ? { relevance: cur.relevance } : {}),
+      ...(cur.relevanceReason ? { relevanceReason: cur.relevanceReason } : {}),
+      ...(cur.components ? { components: cur.components } : {}),
       firstSeen: nowIso,
       lastSeen: nowIso,
       resolvedAt: null,

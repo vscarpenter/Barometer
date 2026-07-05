@@ -32,5 +32,21 @@ alert_email = "you@example.com"
 # retention_rollup_days = 90
 
 # JSON string to override the compiled-in provider list at runtime.
-# Leave empty to use the 9-provider list compiled into the Lambda bundle.
+# Leave empty to use the 11-source list compiled into the Lambda bundle.
 # providers_json = ""
+
+# Also send outage/recovery alerts to Telegram.
+# 1. Create a bot with @BotFather and copy its token.
+# 2. Send the bot a message, add it to a group, or add it to a channel.
+# 3. Use getUpdates (or Telegram's UI/admin tooling) to find the target chat id.
+# telegram_enabled = false
+# telegram_bot_token = "123456789:replace-me"
+# telegram_chat_id = "-1001234567890"
+# telegram_disable_notification = false
+
+# Open a public /subscribe.html flow backed by the same Telegram bot.
+# Visitors press Start in the bot; the scheduled Lambda polls updates and stores
+# active chat ids privately under the bucket's private/ prefix. Do not configure
+# a Telegram webhook for the bot while this long-polling flow is enabled.
+# telegram_subscriptions_enabled = false
+# telegram_bot_username = "Barometer_vinny_dev_bot"

@@ -1,5 +1,6 @@
 import type { ProviderSnapshot } from "@barometer/types";
 import type { ProviderAdapter, AdapterDeps, ProviderConfig, SnapshotFetchContext } from "./types.js";
+import { scopedStatuses } from "./relevance.js";
 
 /**
  * Decorator that fixes v1's "hard-down reads as unknown" blind spot. When a
@@ -47,6 +48,7 @@ export class ProbeFallbackAdapter implements ProviderAdapter {
     return {
       ...snap,
       status: "major_outage",
+      statusByScope: scopedStatuses("major_outage"),
       activeIncidents: [
         {
           id: `${this.config.id}-probe-fallback`,

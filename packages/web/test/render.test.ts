@@ -92,6 +92,10 @@ describe("renderHeadline", () => {
     const stormy = renderHeadline({ ...overall, status: "major_outage", label: "Stormy" });
     expect(stormy.querySelector<HTMLElement>(".reading__scope")?.style.getPropertyValue("--c")).toBe("");
   });
+  it("can label the headline as global", () => {
+    const global = renderHeadline(overall, [], "global");
+    expect(global.querySelector(".reading__scope")?.textContent).toBe("Global");
+  });
 });
 
 describe("createHeadline", () => {
@@ -153,6 +157,27 @@ describe("renderCard", () => {
     expect(c.querySelector(".card__incident--muted")).not.toBeNull();
     expect(c.textContent?.toLowerCase()).toContain("not counted");
     expect(c.textContent).toContain("asia-south2");
+  });
+
+  it("counts a non-US core incident in global scope", () => {
+    const p: SummaryProvider = {
+      ...provider, status: "partial_outage",
+      activeIncidents: [{ id: "n1", title: "APAC latency", impact: "major", status: "monitoring", startedAt: "t", url: "https://x/n1", regions: ["asia-south2"] }],
+    };
+    const c = renderCard(p, [], undefined, "global");
+    expect(c.querySelector(".card__incident--muted")).toBeNull();
+    expect(c.textContent).toContain("asia-south2");
+    expect(c.textContent?.toLowerCase()).not.toContain("outside us");
+  });
+
+  it("mutes and labels limited incidents even in global scope", () => {
+    const p: SummaryProvider = {
+      ...provider, status: "operational",
+      activeIncidents: [{ id: "l1", title: "FedRAMP workspace issue", impact: "minor", status: "investigating", startedAt: "t", url: "https://x/l1", relevance: "limited" }],
+    };
+    const c = renderCard(p, [], undefined, "global");
+    expect(c.querySelector(".card__incident--muted")).not.toBeNull();
+    expect(c.textContent).toContain("Limited scope");
   });
 
   it("tags a US/global incident without muting it", () => {

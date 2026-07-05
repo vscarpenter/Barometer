@@ -1,5 +1,6 @@
 import type { ProviderSnapshot, ProviderStatus, Incident } from "@barometer/types";
 import type { ProviderAdapter, AdapterDeps, ProviderConfig, ProbeConfig } from "./types.js";
+import { scopedStatuses } from "./relevance.js";
 
 /**
  * Active-reachability adapter (v2 signal honesty). Instead of reading a vendor
@@ -75,6 +76,7 @@ export class ProbeAdapter implements ProviderAdapter {
       id: this.config.id,
       displayName: this.config.displayName,
       status,
+      statusByScope: scopedStatuses(status),
       activeIncidents: incidents,
       checkedAt: this.deps.now(),
       sourceUrl: this.probe.url,

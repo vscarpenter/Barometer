@@ -15,9 +15,9 @@ spec → plan → implementation in a continuous pass (TDD, frequent commits), p
 |---|---|
 | Language | TypeScript end to end. Shared schema in `packages/types`, consumed by engine and web. |
 | Frontend | Vanilla TS + Vite. No framework runtime. Small render modules + a poll loop. |
-| Alerts | Amazon SNS email only. Delivery sits behind a `Notifier` interface; Telegram is a future `Notifier` impl, not built in v1. |
+| Alerts | Amazon SNS email by default; optional owner Telegram delivery and public Telegram subscribers behind the same `Notifier` interface. |
 | Domain | Custom domain `barometer.vinny.dev`. ACM cert in `us-east-1` + Route53 alias. Assumes the hosted zone already exists. |
-| Providers (9) | AWS, Azure, GCP, Cloudflare, GitHub, OpenAI, Anthropic, Vercel, DigitalOcean. |
+| Monitored sources (11) | AWS, Azure, GCP, Cloudflare, GitHub, OpenAI, Anthropic, Vercel, DigitalOcean, Cloudflare DNS, Google DNS. |
 | Check interval | 5 minutes (Terraform variable). |
 | Retention | 48h high-resolution samples; 90 daily rollup buckets (Terraform variables). |
 | Availability rule | `operational` = up. `degraded`/`partial_outage`/`major_outage` = down. `maintenance`/`unknown` excluded from the denominator. (Config knob.) |
@@ -41,9 +41,14 @@ EventBridge Scheduler (every 5 min)
    S3 bucket (private; CloudFront OAC only)
      /status/current.json   latest snapshot          (cache 60s)
      /status/summary.json   headline + uptime windows (cache 60s)  <- frontend polls this
+     /status/badge.svg      embeddable status badge   (cache 60s)
+     /status/telegram-subscribe.json public Telegram signup config (cache 60s)
      /status/state.json     alert state machine       (internal; not served to UI)
      /history/recent.json   last 48h @ 5-min          (cache 60s)  <- frontend reads for sparklines
      /history/rollups.json  daily uptime, last 90d    (cache 60s)
+     /history/incidents.json bounded incident archive  (cache 60s)
+     /history/incidents.atom recent incident feed      (cache 60s)
+     /private/telegram-subscribers.json Telegram chat registry (internal; not served to UI)
      /app/...               built frontend, hashed    (immutable, 1y; index.html no-cache)
         |
         v
@@ -54,7 +59,7 @@ EventBridge Scheduler (every 5 min)
 
 **Invariants (state these as code comments where they bite):**
 
-- The scheduled Lambda is the **only writer** to `/status` and `/history`. No concurrent-write races on the JSON.
+- The scheduled Lambda is the **only writer** to `/status`, `/history`, and `/private`. No concurrent-write races on the JSON.
   The engine is stateless: it **reads** `state.json`, `recent.json`, `rollups.json` (and last `current.json` for
   conditional-GET reuse) from S3 at the start of each run, mutates them in memory, and writes them back.
 - One provider failing must **never** fail the run. That provider is marked `unknown` and the run continues.
@@ -82,6 +87,9 @@ interface Incident {
   status: string;       // provider's incident lifecycle label, e.g. "investigating"
   startedAt: string;    // ISO 8601
   url: string;          // link to the provider's incident page
+  relevance?: "core" | "limited";
+  relevanceReason?: string;
+  components?: string[];
 }
 
 interface ProviderSnapshot {
@@ -91,6 +99,10 @@ interface ProviderSnapshot {
   activeIncidents: Incident[];
   checkedAt: string;    // ISO 8601, when we fetched it
   sourceUrl: string;    // the status page or feed we read
+  statusByScope?: {
+    us: ProviderStatus;
+    global: ProviderStatus;
+  };
 }
 
 interface OverallReading {
@@ -130,6 +142,11 @@ types are inferred from it (`z.infer`). Engine output is validated against these
 
 These rules live in `packages/types` (e.g. `availability.ts`) so engine and web agree.
 
+**Scope and relevance layer:** `status` remains the default US-scoped, core-impact status for backwards
+compatibility. `statusByScope.us` and `statusByScope.global` let the dashboard switch between US and global
+views. Incidents tagged `limited` stay visible in cards/dialogs/archive but do not move the broad headline;
+omitted relevance means `core`.
+
 ---
 
 ## 5. Provider adapters
@@ -152,6 +169,11 @@ interface ProviderConfig {
   type: "statuspage" | "aws" | "azure" | "gcp" | "custom";
   url: string;                 // status domain or feed URL
   componentFilter?: string[];  // optional, watch only specific components
+  healthProbe?: string;        // optional reachability fallback when the status feed is unreadable
+  relevance?: {
+    coreKeywords?: string[];
+    limitedKeywords?: string[];
+  };
 }
 ```
 
@@ -181,7 +203,13 @@ Starting points to verify (not assume): AWS Health Dashboard (`health.aws.amazon
 If no clean machine-readable source exists for one, fall back to scraping that provider's HTML page only,
 isolated inside its adapter. Each bespoke adapter ships with recorded fixtures (healthy + active-incident).
 
-### 5.3 Fetch behavior (shared HTTP client)
+### 5.3 Active probes
+
+Cloudflare DNS and Google DNS use active DNS-over-HTTPS probes. Probe snapshots are core in both US and global
+scopes. Status-page providers can also define `healthProbe`; when the vendor status feed is unreadable, the
+fallback probe helps distinguish a broken feed from a likely provider outage.
+
+### 5.4 Fetch behavior (shared HTTP client)
 
 - Concurrent fetches across providers, capped (default 6).
 - Per-request timeout (default 5s); 2 retries with exponential backoff.
@@ -197,16 +225,18 @@ isolated inside its adapter. Each bespoke adapter ships with recorded fixtures (
 
 `/status/current.json`
 ```jsonc
-{ "generatedAt": "ISO", "overall": OverallReading, "providers": ProviderSnapshot[] }
+{ "generatedAt": "ISO", "overall": OverallReading, "overallByScope": { "us": OverallReading, "global": OverallReading }, "providers": ProviderSnapshot[] }
 ```
 
 `/status/summary.json`  ← the file the frontend polls
 ```jsonc
 {
   "overall": OverallReading,
+  "overallByScope": { "us": OverallReading, "global": OverallReading },
   "providers": [{
     "id": "cloudflare", "displayName": "Cloudflare", "status": "operational",
     "activeIncidents": Incident[], "checkedAt": "ISO", "sourceUrl": "...",
+    "statusByScope": { "us": "operational", "global": "operational" },
     "uptime": { "24h": 99.97, "7d": 99.9, "30d": 99.8, "90d": 99.5 }  // numbers or null
   }],
   "generatedAt": "ISO"
@@ -240,6 +270,9 @@ isolated inside its adapter. Each bespoke adapter ships with recorded fixtures (
 { "days": [ { "date": "YYYY-MM-DD", "providers": { "<id>": { "up": 288, "down": 0 } } } ] }
 ```
 
+`/history/incidents.json` is a bounded active/resolved incident archive; `/history/incidents.atom` is a
+recent incident feed; `/status/badge.svg` is an embeddable static badge.
+
 **Cache-Control:** status + history JSON = `max-age=60`. Hashed `/app` assets = `max-age=31536000, immutable`.
 `index.html` = `no-cache` so deploys are picked up. `state.json` is internal (UI never fetches it).
 
@@ -254,9 +287,10 @@ isolated inside its adapter. Each bespoke adapter ships with recorded fixtures (
    - Append a compact sample to `recent.json`; trim entries older than 48h.
    - Update today's bucket in `rollups.json` (per-provider up/down counts using §4 classes); cap to 90 days.
 5. Recompute `summary.json`: per-provider current status, active incidents, uptime for 24h (from `recent.json`),
-   7d/30d/90d (from `rollups.json` + today's partial bucket), plus the overall reading.
+   7d/30d/90d (from `rollups.json` + today's partial bucket), plus the overall readings.
 6. Run the alert state machine (§8); write `state.json`.
-7. Emit structured JSON logs + custom metrics (§11). Emit `RunSuccess=1` on completion.
+7. Write public static outputs (`badge.svg`, `incidents.atom`) from the validated summary/archive data.
+8. Emit structured JSON logs + custom metrics (§11). Emit `RunSuccess=1` on completion.
 
 **Dry-run mode:** a local entry point runs steps 1–6 against the network but prints the resulting `summary.json`
 to stdout — no S3 writes, no alerts. (Reads can be stubbed with fixtures for fully offline runs.)
@@ -286,7 +320,10 @@ streak, so planned work and transient fetch failures generate no alert noise.
 | alerting | hold | stay alerting; reset recovery streak |
 
 Outage alert payload: provider name, new status, active incident title, incident URL. Recovery: single notice.
-Delivery via a `Notifier` interface; v1 implements `SnsNotifier`. (No-op/console notifier used in dry-run.)
+Delivery via a `Notifier` interface; SNS is always configured. Owner Telegram delivery can be enabled with a
+target chat id. Public Telegram subscribers can opt in through `/subscribe.html`; the Lambda polls Telegram
+`getUpdates`, turns `/start`/`/subscribe` into active subscriptions, turns `/stop`/`/unsubscribe` into inactive
+subscriptions, and broadcasts alerts to active chats. (No-op/console notifier used in dry-run.)
 
 ---
 
@@ -308,6 +345,16 @@ Static dashboard polling `status/summary.json` every 60s and on tab refocus; rea
 any, and a small sparkline of recent status. **Color is never the only signal** — every status pairs color with an
 icon and a text label. Target WCAG AA contrast.
 
+**View controls:** compact segmented controls switch the current view between US/global scope and all sources/my
+stack. My-stack selection is client-side only: provider ids are persisted in `localStorage` and encoded in the URL
+query string for shareable views.
+
+**Archive:** `/archive.html` reads `history/incidents.json` and renders searchable active/resolved incidents,
+including provider, impact, relevance, regions, components, dates, and safe upstream links.
+
+**Subscribe:** `/subscribe.html` reads `status/telegram-subscribe.json` and renders the public Telegram signup
+CTA when subscriptions are enabled. The page never receives chat ids or the bot token.
+
 **Behavior:** "updated Xs ago" indicator. **Stale-data guard:** if `summary.json`'s `generatedAt` is older than
 15 minutes, show a clear banner that the engine may be down (makes a dead Lambda visible instead of silently
 serving stale green). Graceful empty + error states.
@@ -323,24 +370,26 @@ swapped later without touching components. Frontend styling direction comes from
 Composable modules; no wildcard IAM.
 
 - **storage** — one S3 bucket, public access blocked, served only via CloudFront OAC. Prefixes `/app`,
-  `/status`, `/history`. Bucket policy grants the CloudFront distribution `s3:GetObject` (conditioned on the
+  `/status`, `/history`, and internal `/private`. Bucket policy grants the CloudFront distribution `s3:GetObject` (conditioned on the
   distribution ARN). Optional lifecycle rules.
 - **cdn** — CloudFront with OAC, HTTPS-only (redirect), default behavior → `/app` (SPA), short-TTL behaviors
   for `/status/*` and `/history/*`. Custom domain `barometer.vinny.dev`; ACM cert in **us-east-1** (aliased
   provider) with Route53 DNS validation + alias record.
 - **engine** — Lambda (Node 24, esbuild bundle), env vars for config, CloudWatch log group. Execution role
-  (least-privilege): `s3:GetObject`+`s3:PutObject` on **only** `/status/*` and `/history/*` of the bucket;
-  `sns:Publish` on **only** the one topic ARN; `cloudwatch:PutMetricData` conditioned on the `Barometer`
-  namespace; standard logs.
+  (least-privilege): `s3:GetObject`+`s3:PutObject` on **only** `/status/*`, `/history/*`, and `/private/*` of
+  the bucket; `sns:Publish` on **only** the one topic ARN; `cloudwatch:PutMetricData` conditioned on the
+  `Barometer` namespace; standard logs.
 - **schedule** — EventBridge Scheduler, rate = `var.check_interval_minutes` (default 5), with a role that may
   `lambda:InvokeFunction` only the engine function.
-- **alerting** — SNS topic + email subscription (`var.alert_email`).
+- **alerting** — SNS topic + email subscription (`var.alert_email`); optional owner Telegram and public
+  Telegram subscription Lambda env vars.
 - **monitoring** — "watch the watcher": CloudWatch alarms on the Lambda's `Errors` and on the custom
   `RunSuccess` metric (missing/`0` for N periods → breaching). Alarm actions → the SNS topic.
 
 **Variables:** `check_interval_minutes`, `provider_config_json` (override), `retention_recent_hours` (48),
 `retention_rollup_days` (90), `domain_name` (`barometer.vinny.dev`), `route53_zone_id`, `alert_email`,
-plus `telegram_enabled` reserved (flag only; delivery not built in v1).
+`telegram_enabled`, `telegram_bot_token`, `telegram_chat_id`, `telegram_disable_notification`,
+`telegram_subscriptions_enabled`, `telegram_bot_username`.
 
 ---
 
@@ -365,6 +414,8 @@ plus `telegram_enabled` reserved (flag only; delivery not built in v1).
 | State machine | Debounce (2-sample), no-re-alert during sustained outage, single recovery, hold-state handling. |
 | Uptime math | Window calcs + availability rule against known sample histories (incl. null/empty denominators). |
 | Aggregation | Overall severity ordering + maintenance/unknown exclusion. |
+| Scope/relevance | US/global status derivation and limited incidents staying visible but not counted. |
+| Public outputs | Badge SVG and Atom feed escaping, URL filtering, and run writes. |
 | Dry-run | Full fetch+normalize prints `summary.json`; no S3 writes, no alerts. |
 
 Fixtures are recorded real responses in `packages/engine/fixtures/`. Runtime validation via zod.
@@ -380,7 +431,7 @@ barometer/
     engine/        Lambda: http client, adapters, normalizer, history, alerting, notifier, s3 store
       adapters/    statuspage.ts, aws.ts, azure.ts, gcp.ts
       fixtures/    recorded sample responses for tests
-    web/           Vite frontend (tokens, headline, cards, sparkline, poll loop, stale guard)
+    web/           Vite frontend (dashboard, archive, About, tokens, headline, cards, sparkline, poll loop)
   infra/           Terraform modules (storage, cdn, engine, schedule, alerting, monitoring) + root
   SPEC.md          this document
   README.md        setup, deploy, configuration, cost notes, teardown
@@ -398,7 +449,7 @@ Bun workspaces. `packages/types` is the shared dependency of `engine` and `web`.
 - `engine/normalize` + `engine/aggregate`: build current snapshot + overall reading from snapshots.
 - `engine/history`: pure transforms over `recent.json`/`rollups.json` (append, trim, rollup, uptime windows).
 - `engine/alerting`: pure state-machine transition fn (old state + new snapshots → new state + notifications).
-- `engine/notifier`: `Notifier` interface + `SnsNotifier` + console notifier.
+- `engine/notifier`: `Notifier` interface + `SnsNotifier` + `TelegramNotifier` + console/composite notifier.
 - `engine/store`: S3 read/write of the JSON files (the only I/O boundary to storage).
 - `engine/run`: orchestrates a run; `engine/dryrun`: local entry calling the same orchestration sans writes/alerts.
 
@@ -410,11 +461,11 @@ are the thin I/O edges.
 ## 15. Build order (continuous pass after spec approval)
 
 1. **Spec** — this document. ← approval gate
-2. **Types & config** — zod schemas, inferred types, availability rule, typed provider config (9 providers).
+2. **Types & config** — zod schemas, inferred types, availability/relevance/scope rules, typed provider config (11 sources).
 3. **Statuspage adapter + http client** — fixtures + tests; prove the pattern on Cloudflare/GitHub/Vercel.
 4. **Bespoke adapters** — verify AWS/Azure/GCP endpoints by web search, then build each with fixtures + tests.
 5. **Engine assembly** — concurrency, current snapshot, history tiers, summary computation, store, dry-run.
-6. **Alerting** — state machine + debounce + `SnsNotifier`.
+6. **Alerting** — state machine + debounce + notifier delivery.
 7. **Frontend** — tokens, headline, cards, sparklines, stale guard (consult frontend skills first).
 8. **Terraform** — storage, cdn (OAC + custom domain), engine, schedule, alerting, monitoring.
 9. **README & deploy** — end-to-end deploy + teardown.
@@ -425,9 +476,9 @@ Each phase: TDD, verify, commit.
 
 ## 16. Definition of done
 
-- Scheduled Lambda fetches all 9 providers, normalizes, writes the data files to S3.
+- Scheduled Lambda fetches all 11 sources, normalizes, writes the data files to S3.
 - CloudFront serves the dashboard at `barometer.vinny.dev`: overall reading + per-provider status + recent
-  history, and warns when data is stale.
+  history, US/global and my-stack controls, archive, badge, and Atom feed, and warns when data is stale.
 - One provider failing degrades only that provider; the run never breaks.
 - Alerts fire on transitions only, with 2-sample debounce + single recovery, via SNS email.
 - Terraform stands the stack up from scratch and tears it down cleanly, least-privilege throughout.
@@ -440,7 +491,8 @@ Each phase: TDD, verify, commit.
 
 - `barometer.vinny.dev` Route53 hosted zone exists in the target AWS account (cert + alias depend on it).
 - AWS/Azure/GCP endpoints confirmed in phase 4; HTML-scrape fallback only if no machine-readable source exists.
-- Telegram is out of scope for v1 (flag reserved); SNS email is the only channel.
+- Public Telegram subscription delivery uses long polling from the scheduled Lambda; switch to Telegram
+  webhooks only if signup latency or update volume outgrows the 5-minute cadence.
 - Alerting ignores `maintenance`/`unknown` and does not escalate within the down class (no re-alert on
   `degraded`→`major_outage`) — matches "no spam." Flagged here in case you want escalation later.
 - Sparkline window is a frontend constant (default: last 24h of `recent.json`).

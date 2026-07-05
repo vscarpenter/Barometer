@@ -40,6 +40,24 @@ describe("renderProviderDialog", () => {
     expect(d.textContent?.toLowerCase()).toContain("not counted");
   });
 
+  it("does not mute non-US core incidents in global scope", () => {
+    const d = renderProviderDialog({ provider, rollups, resolvedIncidents: [], now: NOW, scope: "global" });
+    expect(d.querySelector(".dlg-incident--muted")).toBeNull();
+    expect(d.textContent).toContain("asia-south2");
+  });
+
+  it("mutes limited incidents in every scope", () => {
+    const limited: SummaryProvider = {
+      ...provider,
+      activeIncidents: [
+        { id: "l1", title: "FedRAMP workspace issue", impact: "minor", status: "investigating", startedAt: "2026-06-25T10:30:00.000Z", url: "https://x/l1", relevance: "limited" },
+      ],
+    };
+    const d = renderProviderDialog({ provider: limited, rollups, resolvedIncidents: [], now: NOW, scope: "global" });
+    expect(d.querySelector(".dlg-incident--muted")).not.toBeNull();
+    expect(d.textContent).toContain("Limited scope");
+  });
+
   it("renders the 90-day uptime bar as a full frame when rollups are present", () => {
     const d = renderProviderDialog({ provider, rollups, resolvedIncidents: [], now: NOW });
     expect(d.querySelector(".uptimebar")).not.toBeNull();

@@ -1,8 +1,8 @@
 # Barometer — Project Context
 
-A serverless internet-health monitor. A scheduled AWS Lambda reads the public status of 9 major
-cloud/network/AI providers every 5 minutes, normalizes their formats into one schema, writes tiered
-JSON to S3, and a vanilla-TS dashboard (CloudFront) answers "is the internet healthy right now?"
+A serverless internet-health monitor. A scheduled AWS Lambda reads eleven cloud/network/AI and DNS
+sources every 5 minutes, normalizes their formats into one schema, writes tiered JSON and public feed
+artifacts to S3, and a vanilla-TS dashboard (CloudFront) answers "is the internet healthy right now?"
 
 > Architecture, providers, and the availability rule are documented in [`README.md`](./README.md) and the
 > full design in [`SPEC.md`](./SPEC.md). This file captures the **decisions, non-obvious insights, operational
@@ -79,10 +79,13 @@ Config lives in `infra/terraform.tfvars` (gitignored values: zone id, alert emai
   counts toward the reading only if it has no region data (fail-open), names a `us-*` region, or is
   tagged **only** `global`. A stray `global` *alongside* specific non-US regions is ignored — GCP
   tags its Delhi/Mumbai networking event `["asia-south2","global"]`, and that must not flip the US
-  reading. So non-US-only incidents stay visible but never flip the US reading or alerts.
-- **One Statuspage adapter, three bespoke.** 6 providers (Cloudflare, GitHub, OpenAI, Anthropic,
-  Vercel, DigitalOcean) share one Atlassian-Statuspage adapter (`/api/v2/summary.json`). AWS
-  (Health JSON, **UTF-16BE**), Azure (RSS), and GCP (`incidents.json`) have bespoke adapters.
+  reading. So non-US-only incidents stay visible but never flip the US reading or alerts. Relevance
+  is a third knob (`packages/types/src/readings.ts`, provider config `relevance`): `limited` incidents
+  stay visible but do not move the broad headline.
+- **One Statuspage adapter, three bespoke, two probes.** 6 providers (Cloudflare, GitHub, OpenAI,
+  Anthropic, Vercel, DigitalOcean) share one Atlassian-Statuspage adapter (`/api/v2/summary.json`).
+  AWS (Health JSON, **UTF-16BE**), Azure (RSS), and GCP (`incidents.json`) have bespoke adapters.
+  Cloudflare DNS and Google DNS are active DNS-over-HTTPS probes.
 - **Provider swaps from the original brief.** Fastly bot-blocks automated polling (403); GitLab runs
   on Status.io not Statuspage (404 on `/api/v2`). Replaced with Vercel + DigitalOcean. Anthropic's
   status moved to `status.claude.com`. Provider list is a one-line change in
@@ -95,24 +98,28 @@ Config lives in `infra/terraform.tfvars` (gitignored values: zone id, alert emai
 - **Two-origin CloudFront, one bucket.** `s3-app` origin (`origin_path=/app`) serves the SPA;
   `s3-data` (root) serves `status/*` + `history/*`. OAC locks the bucket private; ACM cert in
   us-east-1 (CloudFront requirement); Vite `base="/"`.
+- **Public static outputs.** The engine writes `/status/summary.json`, `/status/badge.svg`,
+  `/status/telegram-subscribe.json`, `/history/incidents.json`, and `/history/incidents.atom`; no runtime
+  API or scraper is needed. Public Telegram subscriber chat ids live only under `private/`.
 - **Build-time constants.** Vite `define` substitutes `__APP_VERSION__` (from
   `packages/web/package.json`) and `__BUILD_TIME__` (`new Date()` at `vite build`) into the
   bundle at compile time — a static site has no runtime version source. Bump the version by
   editing `packages/web/package.json` only (footer renders `v{version}`); "deploy date" = build
   time, distinct from the data's `generatedAt`. See [.blume/insights/web-build-time-constants.md](.blume/insights/web-build-time-constants.md).
-- **Two pages, not three (Home · About).** There was briefly a separate marketing "Overview"
-  (`landing.html`); it was folded into a single unified `about.html` (2026-06-30) because its
-  conversion funnel was circular — the dashboard owns `/`, nothing links Overview externally, and
-  its only inbound path was the footer *inside* the product. The unified About page is **live**
-  (`createAboutPage()` drives a poller): live reading-band hero + the availability rule as status
-  chips, then the pipeline/architecture/open-source sections. `landing.html` is now a CSP-safe
-  meta-refresh stub → `/about.html` (kept as a Vite input so stale links still resolve). Don't
-  re-add an Overview page. Rationale: [`docs/superpowers/specs/2026-06-30-about-overview-consolidation-design.md`](docs/superpowers/specs/2026-06-30-about-overview-consolidation-design.md).
+- **Four pages (Home · Archive · Subscribe · About).** `/` is the live dashboard with US/global and
+  personal-stack controls. `/archive.html` exposes searchable active/resolved incident history.
+  `/subscribe.html` reads `/status/telegram-subscribe.json` and links to the public Telegram bot.
+  `/about.html` is the unified live About page (`createAboutPage()` drives a poller): live reading-band
+  hero + the availability rule as status chips, then provider set/pipeline/architecture/public-output/source
+  sections. There was briefly a separate marketing "Overview" (`landing.html`); it remains a CSP-safe
+  meta-refresh stub → `/about.html`. Don't re-add an Overview page. Rationale:
+  [`docs/superpowers/specs/2026-06-30-about-overview-consolidation-design.md`](docs/superpowers/specs/2026-06-30-about-overview-consolidation-design.md).
 - **Alerting fires on transitions only**, 2-sample debounce, symmetric recovery. `maintenance`/`unknown`
-  are hold states (never alert, never count as recovery). Delivery sits behind a `Notifier` interface
-  (SNS now; Telegram is a small future addition).
-- **Design choices:** vanilla TS + Vite (no framework); SNS email only for v1; custom domain
-  `barometer.vinny.dev`; full 9-provider set.
+  are hold states (never alert, never count as recovery). Delivery sits behind a `Notifier` interface;
+  SNS is always configured, owner Telegram can be enabled as an additional channel, and `/subscribe.html`
+  exposes public Telegram opt-in backed by Lambda long polling.
+- **Design choices:** vanilla TS + Vite (no framework); SNS email + optional Telegram; custom domain
+  `barometer.vinny.dev`; full 11-source set.
 
 ---
 
@@ -149,8 +156,6 @@ semantics) and sparkline sample-window size (legibility tradeoff).
 
 ### 1. Other
 
-- **Telegram notifier** — add a `TelegramNotifier implements Notifier` behind the existing interface;
-  wire a Terraform var to select the channel. (Designed for this from day one.)
 - Revisit the two skipped hardening items if they ever bite (Azure resolved filter, sparkline window).
 
 ---
@@ -160,7 +165,7 @@ semantics) and sparkline sample-window size (legibility tradeoff).
 ```bash
 bun run test        # all packages, no network (vitest; jsdom for web)
 bun run typecheck   # strict TS across types/engine/web
-bun run dryrun      # fetch all 9 providers live + print summary.json (no S3 writes, no alerts)
+bun run dryrun      # fetch all sources live + print summary.json (no S3 writes, no alerts)
 bun run --filter '@barometer/web' dev   # local dashboard against demo data in packages/web/public
 ```
 

@@ -2,13 +2,15 @@ import { z } from "zod";
 import {
   overallStatus,
   extractRegions,
-  isUsRelevant,
+  incidentCountsForScope,
   type ProviderSnapshot,
   type ProviderStatus,
   type Incident,
+  type ReadingScope,
 } from "@barometer/types";
 import { fetchConditionally } from "./conditional.js";
 import type { ProviderAdapter, AdapterDeps, ProviderConfig, SnapshotFetchContext } from "./types.js";
+import { relevanceFor, scopedStatuses } from "./relevance.js";
 
 /**
  * One parametrized adapter for every Atlassian Statuspage provider (Cloudflare,
@@ -49,6 +51,9 @@ const SummarySchema = z.object({
         created_at: z.string().optional(),
         resolved_at: z.string().nullable().optional(),
         shortlink: z.string().optional(),
+        components: z
+          .array(z.object({ name: z.string().optional(), status: z.string().optional() }))
+          .optional(),
       }),
     )
     .optional(),
@@ -82,7 +87,8 @@ export class StatuspageAdapter implements ProviderAdapter {
       const activeIncidents: Incident[] = (data.incidents ?? [])
         .filter((i) => i.resolved_at == null)
         .map((i) => {
-          const regions = extractRegions(i.name);
+          const componentNames = (i.components ?? []).map((component) => component.name).filter((name): name is string => Boolean(name));
+          const regions = extractRegions([i.name, ...componentNames].join(" "));
           return {
             id: i.id,
             title: i.name,
@@ -91,13 +97,17 @@ export class StatuspageAdapter implements ProviderAdapter {
             startedAt: i.started_at ?? i.created_at ?? this.deps.now(),
             url: i.shortlink ?? `${this.config.url}/incidents/${i.id}`,
             ...(regions.length > 0 ? { regions } : {}),
+            ...relevanceFor(this.config, i.name, componentNames),
           };
         });
+      const usStatus = this.deriveStatus(data, activeIncidents, "us");
+      const globalStatus = this.deriveStatus(data, activeIncidents, "global");
 
       return {
         id: this.config.id,
         displayName: this.config.displayName,
-        status: this.deriveStatus(data, activeIncidents),
+        status: usStatus,
+        statusByScope: scopedStatuses(usStatus, globalStatus),
         activeIncidents,
         checkedAt: this.deps.now(),
         sourceUrl: this.sourceUrl,
@@ -107,7 +117,11 @@ export class StatuspageAdapter implements ProviderAdapter {
     }
   }
 
-  private deriveStatus(data: z.infer<typeof SummarySchema>, activeIncidents: Incident[]): ProviderStatus {
+  private deriveStatus(
+    data: z.infer<typeof SummarySchema>,
+    activeIncidents: Incident[],
+    scope: ReadingScope,
+  ): ProviderStatus {
     const filtered = this.statusFromComponents(data.components ?? []);
     if (filtered) return filtered;
 
@@ -123,7 +137,7 @@ export class StatuspageAdapter implements ProviderAdapter {
     // fires when we positively identified ALL incidents as non-US. With no
     // incidents listed we trust the vendor indicator unchanged (v1 behavior).
     const isDown = status === "degraded" || status === "partial_outage" || status === "major_outage";
-    if (isDown && activeIncidents.length > 0 && !activeIncidents.some(isUsRelevant)) {
+    if (isDown && activeIncidents.length > 0 && !activeIncidents.some((incident) => incidentCountsForScope(incident, scope))) {
       status = "operational";
     }
 
@@ -151,6 +165,7 @@ export class StatuspageAdapter implements ProviderAdapter {
       id: this.config.id,
       displayName: this.config.displayName,
       status: "unknown",
+      statusByScope: scopedStatuses("unknown"),
       activeIncidents: [],
       checkedAt: this.deps.now(),
       sourceUrl: this.sourceUrl,

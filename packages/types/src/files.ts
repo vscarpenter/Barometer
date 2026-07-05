@@ -14,6 +14,7 @@ export type UptimeWindows = z.infer<typeof UptimeWindowsSchema>;
 export const CurrentFileSchema = z.object({
   generatedAt: z.string(),
   overall: OverallReadingSchema,
+  overallByScope: z.object({ us: OverallReadingSchema, global: OverallReadingSchema }).optional(),
   providers: z.array(ProviderSnapshotSchema),
 });
 export type CurrentFile = z.infer<typeof CurrentFileSchema>;
@@ -26,6 +27,7 @@ export type SummaryProvider = z.infer<typeof SummaryProviderSchema>;
 
 export const SummaryFileSchema = z.object({
   overall: OverallReadingSchema,
+  overallByScope: z.object({ us: OverallReadingSchema, global: OverallReadingSchema }).optional(),
   providers: z.array(SummaryProviderSchema),
   generatedAt: z.string(),
 });

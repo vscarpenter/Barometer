@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { ProviderSnapshotSchema, type ProviderSnapshot } from "@barometer/types";
 import { StatuspageAdapter } from "../src/adapters/statuspage.js";
+import { PROVIDERS } from "../src/config/providers.js";
 import type { AdapterDeps, ProviderConfig } from "../src/adapters/types.js";
 import type { FetchResult } from "../src/http.js";
 
@@ -28,6 +29,7 @@ describe("StatuspageAdapter", () => {
   it("maps a healthy page to operational", async () => {
     const snap = await new StatuspageAdapter(config, deps(fixture("statuspage-healthy.json"))).fetchSnapshot();
     expect(snap.status).toBe("operational");
+    expect(snap.statusByScope).toEqual({ us: "operational", global: "operational" });
     expect(snap.activeIncidents).toEqual([]);
     expect(snap.id).toBe("cloudflare");
     expect(snap.checkedAt).toBe(NOW);
@@ -37,6 +39,7 @@ describe("StatuspageAdapter", () => {
   it("maps indicator 'major' to partial_outage and surfaces only unresolved incidents", async () => {
     const snap = await new StatuspageAdapter(config, deps(fixture("statuspage-incident.json"))).fetchSnapshot();
     expect(snap.status).toBe("partial_outage");
+    expect(snap.statusByScope).toEqual({ us: "partial_outage", global: "partial_outage" });
     expect(snap.activeIncidents).toHaveLength(1);
     const inc = snap.activeIncidents[0]!;
     expect(inc.title).toBe("Elevated 5xx errors on the CDN edge");
@@ -77,8 +80,78 @@ describe("StatuspageAdapter", () => {
     });
     const snap = await new StatuspageAdapter(config, deps(euOnly)).fetchSnapshot();
     expect(snap.status).toBe("operational");
+    expect(snap.statusByScope).toEqual({ us: "operational", global: "partial_outage" });
     expect(snap.activeIncidents).toHaveLength(1);
     expect(snap.activeIncidents[0]!.regions).toEqual(expect.arrayContaining(["eu-west-1"]));
+  });
+
+  it("does not let explicitly limited incidents move either public reading", async () => {
+    const limitedConfig: ProviderConfig = {
+      ...config,
+      relevance: { limitedKeywords: ["fedramp workspace"] },
+    };
+    const body = JSON.stringify({
+      status: { indicator: "minor" },
+      incidents: [
+        {
+          id: "limited1",
+          name: "API download endpoint failing in FedRAMP workspace",
+          impact: "minor",
+          status: "investigating",
+          started_at: "2026-06-25T14:02:19.230Z",
+        },
+      ],
+    });
+    const snap = await new StatuspageAdapter(limitedConfig, deps(body)).fetchSnapshot();
+    expect(snap.status).toBe("operational");
+    expect(snap.statusByScope).toEqual({ us: "operational", global: "operational" });
+    expect(snap.activeIncidents[0]!.relevance).toBe("limited");
+    expect(snap.activeIncidents[0]!.relevanceReason).toContain("fedramp workspace");
+  });
+
+  it("keeps core incidents counted even when a limited keyword exists elsewhere", async () => {
+    const relevanceConfig: ProviderConfig = {
+      ...config,
+      relevance: {
+        coreKeywords: ["api"],
+        limitedKeywords: ["fedramp"],
+      },
+    };
+    const body = JSON.stringify({
+      status: { indicator: "minor" },
+      incidents: [
+        {
+          id: "core1",
+          name: "API errors affecting production traffic",
+          impact: "minor",
+          status: "investigating",
+        },
+      ],
+    });
+    const snap = await new StatuspageAdapter(relevanceConfig, deps(body)).fetchSnapshot();
+    expect(snap.status).toBe("degraded");
+    expect(snap.activeIncidents[0]!.relevance).toBe("core");
+  });
+
+  it("keeps OpenAI FedRAMP workspace incidents limited even when the title says platform", async () => {
+    const openai = PROVIDERS.find((provider) => provider.id === "openai")!;
+    const body = JSON.stringify({
+      status: { indicator: "minor" },
+      incidents: [
+        {
+          id: "openai-limited",
+          name: "Codex, workspace analytics, conversation search, searching for custom GPTs, ChatGPT user invites, and Compliance Log Platform download endpoint not working in FedRAMP workspaces",
+          impact: "minor",
+          status: "investigating",
+          started_at: "2026-07-01T03:38:18Z",
+        },
+      ],
+    });
+    const snap = await new StatuspageAdapter(openai, deps(body)).fetchSnapshot();
+    expect(snap.status).toBe("operational");
+    expect(snap.statusByScope).toEqual({ us: "operational", global: "operational" });
+    expect(snap.activeIncidents[0]!.relevance).toBe("limited");
+    expect(snap.activeIncidents[0]!.relevanceReason).toContain("fedramp");
   });
 
   it("keeps the elevated reading when at least one incident is US-relevant", async () => {

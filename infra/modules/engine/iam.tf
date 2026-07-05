@@ -13,10 +13,10 @@ resource "aws_iam_role" "lambda_exec" {
   })
 }
 
-# ── S3: GetObject + PutObject scoped to /status/* and /history/* only ──────────
+# ── S3: GetObject + PutObject scoped to engine-owned prefixes only ────────────
 # The Lambda must never read or write /app/* (that prefix belongs to the frontend deploy).
 resource "aws_iam_role_policy" "lambda_s3" {
-  name = "s3-status-history"
+  name = "s3-engine-data"
   role = aws_iam_role.lambda_exec.id
 
   policy = jsonencode({
@@ -27,7 +27,8 @@ resource "aws_iam_role_policy" "lambda_s3" {
       Action = ["s3:GetObject", "s3:PutObject"]
       Resource = [
         "${var.bucket_arn}/status/*",
-        "${var.bucket_arn}/history/*"
+        "${var.bucket_arn}/history/*",
+        "${var.bucket_arn}/private/*"
       ]
     }]
   })

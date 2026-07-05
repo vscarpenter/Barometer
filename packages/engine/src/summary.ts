@@ -1,5 +1,6 @@
 import {
   buildOverallReading,
+  buildOverallReadings,
   type ProviderSnapshot,
   type RecentFile,
   type RollupsFile,
@@ -22,6 +23,7 @@ export function buildSummary(
 ): SummaryFile {
   return {
     overall: buildOverallReading(snapshots, generatedAt),
+    overallByScope: buildOverallReadings(snapshots, generatedAt),
     providers: snapshots.map((snap) => ({
       ...snap,
       uptime: {

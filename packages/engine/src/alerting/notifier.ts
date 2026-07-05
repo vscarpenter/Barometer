@@ -1,7 +1,10 @@
 import { SNSClient, PublishCommand } from "@aws-sdk/client-sns";
+import type { Store } from "../store/types.js";
+import { readTelegramSubscribersFile } from "../telegramSubscriptions.js";
+import { requireEnv, sendTelegramMessage, truthy, type TelegramFetchLike } from "../telegram.js";
 import type { Notification } from "./machine.js";
 
-/** Delivery boundary. v1 ships SNS + console; Telegram would be a new impl behind a flag (SPEC §1). */
+/** Delivery boundary. Implementations keep alert state separate from transport. */
 export interface Notifier {
   send(notification: Notification): Promise<void>;
 }
@@ -14,7 +17,7 @@ function subjectFor(n: Notification): string {
   return text.slice(0, 100); // SNS subject limit
 }
 
-function bodyFor(n: Notification): string {
+export function bodyFor(n: Notification): string {
   const lines =
     n.kind === "outage"
       ? [`${n.displayName} is reporting ${n.status}.`]
@@ -34,6 +37,38 @@ export class ConsoleNotifier implements Notifier {
   }
 }
 
+export class CompositeNotifier implements Notifier {
+  constructor(private readonly notifiers: Notifier[]) {}
+
+  async send(notification: Notification): Promise<void> {
+    const failures: unknown[] = [];
+    for (const notifier of this.notifiers) {
+      try {
+        await notifier.send(notification);
+      } catch (err) {
+        failures.push(err);
+      }
+    }
+    // Throw only when NOTHING was delivered: the run aborts before persisting
+    // alert state, so the transition retries next cycle. A partial failure must
+    // not throw — rethrowing after a successful channel would replay the same
+    // alert there every 5 minutes until the broken channel recovers.
+    if (failures.length === this.notifiers.length && failures.length > 0) {
+      if (failures.length === 1) throw failures[0];
+      throw new AggregateError(failures, "All notifiers failed");
+    }
+    for (const err of failures) {
+      console.log(
+        JSON.stringify({
+          ts: new Date().toISOString(),
+          event: "notifier_partial_failure",
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    }
+  }
+}
+
 export class SnsNotifier implements Notifier {
   constructor(
     private readonly topicArn: string,
@@ -49,4 +84,104 @@ export class SnsNotifier implements Notifier {
       }),
     );
   }
+}
+
+export interface TelegramNotifierOptions {
+  botToken: string;
+  chatId: string;
+  disableNotification?: boolean;
+  fetch?: TelegramFetchLike;
+}
+
+export class TelegramNotifier implements Notifier {
+  constructor(private readonly options: TelegramNotifierOptions) {}
+
+  async send(notification: Notification): Promise<void> {
+    await sendTelegramMessage({
+      botToken: this.options.botToken,
+      chatId: this.options.chatId,
+      text: bodyFor(notification),
+      disableNotification: this.options.disableNotification,
+      fetch: this.options.fetch,
+    });
+  }
+}
+
+export interface TelegramSubscribersNotifierOptions {
+  botToken: string;
+  store: Store;
+  disableNotification?: boolean;
+  fetch?: TelegramFetchLike;
+}
+
+export class TelegramSubscribersNotifier implements Notifier {
+  // One registry read per notifier instance (= per Lambda invocation): the
+  // sync step already read/wrote this key moments earlier, and a run with N
+  // transitions should not issue N identical S3 GETs.
+  private registryPromise?: ReturnType<typeof readTelegramSubscribersFile>;
+
+  constructor(private readonly options: TelegramSubscribersNotifierOptions) {}
+
+  async send(notification: Notification): Promise<void> {
+    this.registryPromise ??= readTelegramSubscribersFile(this.options.store, new Date().toISOString());
+    const registry = await this.registryPromise;
+    const subscribers = registry.subscribers.filter((subscriber) => subscriber.status === "active");
+    for (const subscriber of subscribers) {
+      try {
+        await sendTelegramMessage({
+          botToken: this.options.botToken,
+          chatId: subscriber.chatId,
+          text: bodyFor(notification),
+          disableNotification: this.options.disableNotification,
+          fetch: this.options.fetch,
+        });
+      } catch (err) {
+        console.log(
+          JSON.stringify({
+            event: "telegram_subscriber_send_failed",
+            chatId: subscriber.chatId,
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+      }
+    }
+  }
+}
+
+export interface BuildNotifierOptions {
+  store?: Store;
+  fetch?: TelegramFetchLike;
+}
+
+export function buildNotifierFromEnv(
+  env: Record<string, string | undefined> = process.env,
+  options: BuildNotifierOptions = {},
+): Notifier {
+  const notifiers: Notifier[] = [new SnsNotifier(requireEnv(env, "SNS_TOPIC_ARN"))];
+  const telegramEnabled = truthy(env.TELEGRAM_ENABLED) || Boolean(env.TELEGRAM_CHAT_ID);
+
+  if (telegramEnabled) {
+    notifiers.push(
+      new TelegramNotifier({
+        botToken: requireEnv(env, "TELEGRAM_BOT_TOKEN"),
+        chatId: requireEnv(env, "TELEGRAM_CHAT_ID"),
+        disableNotification: truthy(env.TELEGRAM_DISABLE_NOTIFICATION),
+        fetch: options.fetch,
+      }),
+    );
+  }
+
+  if (truthy(env.TELEGRAM_SUBSCRIPTIONS_ENABLED)) {
+    if (!options.store) throw new Error("Store is required when TELEGRAM_SUBSCRIPTIONS_ENABLED is true.");
+    notifiers.push(
+      new TelegramSubscribersNotifier({
+        botToken: requireEnv(env, "TELEGRAM_BOT_TOKEN"),
+        store: options.store,
+        disableNotification: truthy(env.TELEGRAM_DISABLE_NOTIFICATION),
+        fetch: options.fetch,
+      }),
+    );
+  }
+
+  return notifiers.length === 1 ? notifiers[0]! : new CompositeNotifier(notifiers);
 }

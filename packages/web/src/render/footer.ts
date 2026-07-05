@@ -1,16 +1,18 @@
 import { el } from "./dom.js";
 
 /** Which page is showing the footer, so the matching nav link reads "you are here". */
-export type FooterPage = "home" | "about";
+export type FooterPage = "home" | "archive" | "subscribe" | "about";
 
 const PAGES: { page: FooterPage; href: string; label: string }[] = [
   { page: "home", href: "/", label: "Home" },
+  { page: "archive", href: "/archive.html", label: "Archive" },
+  { page: "subscribe", href: "/subscribe.html", label: "Subscribe" },
   { page: "about", href: "/about.html", label: "About" },
 ];
 
 /**
  * The site footer — shared chrome on every page so it stays identical (the same
- * pattern as the theme toggle). Two groups: navigation (Home · About)
+ * pattern as the theme toggle). Two groups: navigation (Home · Archive · Subscribe · About)
  * and build metadata (version · build time in Central time · author). The link
  * for the current page is marked aria-current and styled as settled rather than active.
  *

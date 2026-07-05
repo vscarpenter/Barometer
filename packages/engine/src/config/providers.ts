@@ -16,7 +16,16 @@ export const PROVIDERS: ProviderConfig[] = [
   { id: "gcp", displayName: "Google Cloud", type: "gcp", url: "https://status.cloud.google.com/incidents.json", healthProbe: "https://storage.googleapis.com" },
   { id: "cloudflare", displayName: "Cloudflare", type: "statuspage", url: "https://www.cloudflarestatus.com", healthProbe: "https://www.cloudflare.com" },
   { id: "github", displayName: "GitHub", type: "statuspage", url: "https://www.githubstatus.com", healthProbe: "https://api.github.com" },
-  { id: "openai", displayName: "OpenAI", type: "statuspage", url: "https://status.openai.com" },
+  {
+    id: "openai",
+    displayName: "OpenAI",
+    type: "statuspage",
+    url: "https://status.openai.com",
+    relevance: {
+      coreKeywords: ["api", "responses api", "models", "model serving", "chatgpt messages", "chatgpt login"],
+      limitedKeywords: ["fedramp", "workspace analytics", "compliance log", "custom gpts", "user invites", "conversation search", "codex"],
+    },
+  },
   { id: "anthropic", displayName: "Anthropic", type: "statuspage", url: "https://status.claude.com" },
   { id: "vercel", displayName: "Vercel", type: "statuspage", url: "https://www.vercel-status.com" },
   { id: "digitalocean", displayName: "DigitalOcean", type: "statuspage", url: "https://status.digitalocean.com" },

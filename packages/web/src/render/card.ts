@@ -1,9 +1,9 @@
-import type { SummaryProvider, ProviderStatus } from "@barometer/types";
-import { isUsRelevant } from "@barometer/types";
+import type { SummaryProvider, ProviderStatus, ReadingScope } from "@barometer/types";
+import { incidentCountsForScope } from "@barometer/types";
 import { el } from "./dom.js";
 import { statusLabel, makeStatusIcon } from "./status.js";
 import { renderSparkline } from "./sparkline.js";
-import { incidentTitle, regionTag } from "./incident.js";
+import { incidentTitle, incidentTag } from "./incident.js";
 import { renderUptimeWindows } from "./uptimeWindows.js";
 
 /** One provider instrument tile (SPEC §8): LED + name + status pill, incident, sparkline, uptime. */
@@ -11,6 +11,7 @@ export function renderCard(
   provider: SummaryProvider,
   recent: ProviderStatus[],
   onOpen?: (provider: SummaryProvider) => void,
+  scope: ReadingScope = "us",
 ): HTMLElement {
   const interactive = Boolean(onOpen);
   const card = el("article", "card");
@@ -51,16 +52,16 @@ export function renderCard(
   head.append(led, name, pill);
   card.appendChild(head);
 
-  const incident = provider.activeIncidents.find(isUsRelevant) ?? provider.activeIncidents[0];
+  const incident = provider.activeIncidents.find((item) => incidentCountsForScope(item, scope)) ?? provider.activeIncidents[0];
   if (incident) {
-    const counted = isUsRelevant(incident);
+    const counted = incidentCountsForScope(incident, scope);
     const para = el("p", counted ? "card__incident" : "card__incident card__incident--muted");
     // A link inside a role=button is invalid ARIA, so only the inert (non-button)
     // card links the incident; the interactive card shows the title as text.
     para.appendChild(
       interactive ? document.createTextNode(incident.title) : incidentTitle(incident.title, incident.url),
     );
-    const tag = regionTag(incident.regions, counted);
+    const tag = incidentTag(incident, counted, scope);
     if (tag) {
       para.appendChild(document.createTextNode(" "));
       para.appendChild(tag);

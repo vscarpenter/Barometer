@@ -10,16 +10,16 @@ const DASHBOARD_URL = "/";
 
 // Reused from the README's diagram alt text — one honest description of each diagram.
 const ARCH_ALT =
-  "Barometer system architecture: nine provider status feeds polled by a scheduled " +
-  "AWS Lambda, normalized and written as tiered JSON to a private S3 bucket, served via " +
-  "CloudFront and Route 53 to a vanilla-TypeScript dashboard, with CloudWatch alarms " +
-  "paging an SNS email alert.";
+  "Barometer system architecture: public provider status feeds and DNS probes polled " +
+  "by a scheduled AWS Lambda, normalized and written as tiered JSON to a private S3 " +
+  "bucket, served via CloudFront and Route 53 to a vanilla-TypeScript dashboard, with " +
+  "CloudWatch alarms paging an SNS email alert.";
 
 const ENGINE_ALT =
-  "Barometer engine internals: EventBridge triggers the Lambda every five minutes; four " +
-  "adapter types fetch nine feeds, normalize them to one schema, apply the availability and " +
-  "US-region rules to produce an overall reading, then write five tiered JSON objects to S3 " +
-  "and run the alert state machine into SNS.";
+  "Barometer engine internals: EventBridge triggers the Lambda every five minutes; " +
+  "adapters fetch provider feeds and DNS probes, normalize them to one schema, apply " +
+  "availability, relevance, and scope rules to produce the readings, then write static " +
+  "artifacts to S3 and run the alert state machine into SNS.";
 
 interface DiagramSpec {
   slug: string;
@@ -85,6 +85,13 @@ function externalLink(href: string, text: string): HTMLAnchorElement {
   a.textContent = text;
   a.target = "_blank";
   a.rel = "noopener noreferrer";
+  return a;
+}
+
+function localLink(href: string, text: string): HTMLAnchorElement {
+  const a = el("a");
+  a.href = href;
+  a.textContent = text;
   return a;
 }
 
@@ -226,10 +233,9 @@ export function createAboutPage(): AboutPage {
   rule.appendChild(
     para(
       "One rule, applied the same way every five minutes — so planned work and our own fetch " +
-        "failures never fake an outage or a perfect 100%. The reading is US-scoped: every provider " +
-        "here is global, but an incident only moves the reading when it affects the United States " +
-        "(or names no region); a purely non-US incident stays visible on a provider's tile yet " +
-        "never flips the overall reading.",
+        "failures never fake an outage or a perfect 100%. The dashboard can read as US-scoped " +
+        "(United States) or global. Narrow product/workspace incidents stay visible, but when " +
+        "they are tagged limited they do not move the broad internet reading.",
     ),
   );
   const ruleGroups = el("div", "lp-rule__groups");
@@ -275,6 +281,23 @@ export function createAboutPage(): AboutPage {
   );
   arch.appendChild(diagram(ENGINE_DIAGRAM));
   root.appendChild(arch);
+
+  // ── Public outputs. ──
+  const outputs = section("Public outputs");
+  const outputsIntro = el("p");
+  outputsIntro.append(
+    document.createTextNode("Other tools can consume Barometer directly: "),
+    localLink("/status/summary.json", "summary JSON"),
+    document.createTextNode(", "),
+    localLink("/status/badge.svg", "status badge"),
+    document.createTextNode(", "),
+    localLink("/history/incidents.atom", "incident feed"),
+    document.createTextNode(", and the "),
+    localLink("/archive.html", "incident archive"),
+    document.createTextNode("."),
+  );
+  outputs.appendChild(outputsIntro);
+  root.appendChild(outputs);
 
   // ── Open source. ──
   const source = section("Open source");

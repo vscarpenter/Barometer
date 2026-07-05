@@ -1,13 +1,15 @@
 import {
   overallStatus,
   extractRegions,
-  regionsAreUsRelevant,
+  incidentCountsForScope,
   type ProviderSnapshot,
   type ProviderStatus,
   type Incident,
+  type ReadingScope,
 } from "@barometer/types";
 import { fetchConditionally } from "./conditional.js";
 import type { ProviderAdapter, AdapterDeps, ProviderConfig, SnapshotFetchContext } from "./types.js";
+import { relevanceFor, scopedStatuses } from "./relevance.js";
 
 /**
  * Adapter for Azure's RSS 2.0 status feed (azure.status.microsoft).
@@ -78,19 +80,14 @@ export class AzureAdapter implements ProviderAdapter {
       }
 
       const parsed = this.parseItems(body);
-      // US-region scope: derive status only from items whose extracted regions are
-      // US-relevant (fail-open when none extracted). All items still surface as
-      // incidents; a non-US-only feed reads operational.
-      const usItems = parsed.filter((p) => regionsAreUsRelevant(p.incident.regions));
-      const status: ProviderStatus =
-        parsed.length === 0 || usItems.length === 0
-          ? "operational"
-          : overallStatus(usItems.map((p) => p.itemStatus));
+      const usStatus = this.deriveStatus(parsed, "us");
+      const globalStatus = this.deriveStatus(parsed, "global");
 
       return {
         id: this.config.id,
         displayName: this.config.displayName,
-        status,
+        status: usStatus,
+        statusByScope: scopedStatuses(usStatus, globalStatus),
         activeIncidents: parsed.map((p) => p.incident),
         checkedAt: this.deps.now(),
         sourceUrl: this.sourceUrl,
@@ -128,6 +125,7 @@ export class AzureAdapter implements ProviderAdapter {
           startedAt,
           url: link,
           ...(regions.length > 0 ? { regions } : {}),
+          ...relevanceFor(this.config, title),
         },
         itemStatus: inferItemStatus(title, description),
       });
@@ -136,11 +134,23 @@ export class AzureAdapter implements ProviderAdapter {
     return results;
   }
 
+  private deriveStatus(
+    parsed: Array<{ incident: Incident; itemStatus: ProviderStatus }>,
+    scope: ReadingScope,
+  ): ProviderStatus {
+    if (parsed.length === 0) return "operational";
+    const scoped = parsed.filter((p) =>
+      scope === "us" ? incidentCountsForScope(p.incident, "us") : p.incident.relevance !== "limited",
+    );
+    return scoped.length === 0 ? "operational" : overallStatus(scoped.map((p) => p.itemStatus));
+  }
+
   private unknown(): ProviderSnapshot {
     return {
       id: this.config.id,
       displayName: this.config.displayName,
       status: "unknown",
+      statusByScope: scopedStatuses("unknown"),
       activeIncidents: [],
       checkedAt: this.deps.now(),
       sourceUrl: this.sourceUrl,

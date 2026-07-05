@@ -24,13 +24,30 @@ export class S3Store implements Store {
     }
   }
 
+  async readJsonStrict<T>(key: string, schema: ZodType<T>): Promise<T | null> {
+    let body: string | undefined;
+    try {
+      const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+      body = await res.Body?.transformToString();
+    } catch (err) {
+      if (err instanceof Error && err.name === "NoSuchKey") return null;
+      throw err; // throttle/5xx/network — the caller must not treat this as "empty"
+    }
+    if (!body) return null;
+    return schema.parse(JSON.parse(body));
+  }
+
   async writeJson(key: string, value: unknown, cacheControl: string): Promise<void> {
+    await this.writeText(key, JSON.stringify(value), "application/json", cacheControl);
+  }
+
+  async writeText(key: string, value: string, contentType: string, cacheControl: string): Promise<void> {
     await this.client.send(
       new PutObjectCommand({
         Bucket: this.bucket,
         Key: key,
-        Body: JSON.stringify(value),
-        ContentType: "application/json",
+        Body: value,
+        ContentType: contentType,
         CacheControl: cacheControl,
       }),
     );
