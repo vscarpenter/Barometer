@@ -18,9 +18,12 @@ EventBridge Scheduler (every 5 min)
    S3 (private; CloudFront OAC only)
      /status/current.json   latest snapshot            (cache 60s)
      /status/summary.json   headline + uptime windows  (cache 60s)  ← the dashboard polls this
+     /status/badge.svg      embeddable status badge    (cache 60s)
      /status/state.json     alert state machine        (internal)
      /history/recent.json   last 48h @ 5-min           (cache 60s)  ← sparklines
      /history/rollups.json  daily uptime, last 90d      (cache 60s)
+     /history/incidents.json bounded incident archive   (cache 60s)
+     /history/incidents.atom recent incident feed       (cache 60s)
      /app/…                 built frontend, hashed     (immutable)
         │
         ▼
@@ -34,18 +37,18 @@ implementation plan.
 
 ## Architecture
 
-The system at a glance — nine public status feeds in, one health reading out:
+The system at a glance — monitored public status feeds and DNS probes in, one health reading out:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="design/barometer-overview-almanac-dark.png">
-  <img alt="Barometer system architecture: nine provider status feeds polled by a scheduled AWS Lambda, normalized and written as tiered JSON to a private S3 bucket, served via CloudFront and Route 53 to a vanilla-TypeScript dashboard, with CloudWatch alarms paging an SNS email alert." src="design/barometer-overview-almanac.png">
+  <img alt="Barometer system architecture: public provider status feeds and DNS probes polled by a scheduled AWS Lambda, normalized and written as tiered JSON to a private S3 bucket, served via CloudFront and Route 53 to a vanilla-TypeScript dashboard, with CloudWatch alarms paging an SNS email alert." src="design/barometer-overview-almanac.png">
 </picture>
 
 Inside the engine — what one 5-minute run actually does (fetch fan-out → normalize → score → write + alert):
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="design/barometer-engine-almanac-dark.png">
-  <img alt="Barometer engine internals: EventBridge triggers the Lambda every five minutes; four adapter types fetch nine feeds, normalize them to one schema, apply the availability and US-region rules to produce an overall reading, then write five tiered JSON objects to S3 and run the alert state machine into SNS." src="design/barometer-engine-almanac.png">
+  <img alt="Barometer engine internals: EventBridge triggers the Lambda every five minutes; adapters fetch provider feeds and DNS probes, normalize them to one schema, apply availability, relevance, and scope rules to produce the readings, then write static artifacts to S3 and run the alert state machine into SNS." src="design/barometer-engine-almanac.png">
 </picture>
 
 > Diagrams use the project's [Almanac design system](design/) (`design/tokens.css`) and follow your GitHub light/dark
@@ -54,10 +57,13 @@ Inside the engine — what one 5-minute run actually does (fetch fan-out → nor
 
 ## Pages
 
-Two pages, both served from the `/app` prefix and sharing one footer (**Home · About**):
+Three pages, served from the `/app` prefix and sharing one footer (**Home · Archive · About**):
 
 - **`/` — the dashboard.** The live product: the overall reading, per-provider cards, sparklines, and
-  uptime windows, polling `summary.json` every 60s.
+  uptime windows, polling `summary.json` every 60s. It includes a US/global scope toggle and an optional
+  client-side "My stack" provider filter.
+- **`/archive.html` — the incident archive.** Searchable active and resolved incidents from
+  `history/incidents.json`, including region/relevance tags and safe upstream links.
 - **`/about.html` — the live About page.** What Barometer is and how it works, and doubles as the project
   overview: a live reading-band hero, the provider set, the availability rule shown as status chips, the
   pipeline, the architecture diagram, and the source.
@@ -65,12 +71,14 @@ Two pages, both served from the `/app` prefix and sharing one footer (**Home · 
 `/landing.html` is a meta-refresh redirect to `/about.html` — a stub kept so any stale link still resolves.
 (A standalone marketing "Overview" page was merged into About; see the design note in [`CLAUDE.md`](./CLAUDE.md).)
 
-## Providers (9)
+## Providers (11 monitored sources)
 
 AWS · Microsoft Azure · Google Cloud · Cloudflare · GitHub · OpenAI · Anthropic · Vercel · DigitalOcean.
+Cloudflare DNS (1.1.1.1) · Google DNS (8.8.8.8).
 
 Six run on Atlassian Statuspage and share one parametrized adapter; AWS, Azure, and GCP have bespoke adapters
-(AWS Health JSON — UTF‑16BE; Azure RSS; GCP incidents JSON). The list is a one-line change in
+(AWS Health JSON — UTF‑16BE; Azure RSS; GCP incidents JSON). Two DNS resolvers use active DNS-over-HTTPS probes.
+The list is a one-line change in
 `packages/engine/src/config/providers.ts`. (The original brief listed Fastly and GitLab; Fastly bot-blocks
 automated polling and GitLab runs on Status.io rather than Statuspage, so they were swapped for Vercel and
 DigitalOcean. Anthropic's status now lives at `status.claude.com`.)
@@ -87,14 +95,27 @@ Uptime math, alerting, and the overall reading all use one classification:
 
 Uptime % = `up / (up + down)`; planned maintenance and our own fetch failures never punish a provider's score
 (empty window → `—`, never a false 100%). The overall reading is the worst-case across non-excluded providers.
-The knob lives in `packages/types/src/availability.ts`.
+The default dashboard is US-scoped, with a global toggle. Narrow product/workspace incidents can be tagged
+`limited`, so they stay visible without moving the broad internet reading. The shared rules live in
+`packages/types/src/availability.ts` and `packages/types/src/readings.ts`.
+
+## Public outputs
+
+Static consumers do not need to scrape the page:
+
+| Endpoint | Purpose |
+|---|---|
+| `/status/summary.json` | Dashboard contract: overall readings, providers, active incidents, uptime windows. |
+| `/status/badge.svg` | Embeddable status badge for READMEs and dashboards. |
+| `/history/incidents.json` | Bounded active/resolved incident archive. |
+| `/history/incidents.atom` | Recent incident feed for feed readers and automations. |
 
 ## Repository
 
 ```
 packages/types/    shared zod schemas + inferred types + the availability rule
 packages/engine/    Lambda: http client, adapters, normalizer, history, alerting, store, handler
-packages/web/       Vite multi-page site: the dashboard (/) + the live About page (tokens, headline, cards, sparklines)
+packages/web/       Vite multi-page site: dashboard, archive, and live About page
 infra/              Terraform modules (storage, cdn, engine, schedule, alerting, monitoring) + root
 ```
 
@@ -126,7 +147,7 @@ All tunables are Terraform variables (see [`infra/variables.tf`](./infra/variabl
 | `check_interval_minutes` | `5` | EventBridge Scheduler rate |
 | `retention_recent_hours` | `48` | High-resolution sample window |
 | `retention_rollup_days` | `90` | Daily uptime rollup window |
-| `providers_json` | `""` | Optional JSON override of the provider list (else the compiled-in 9) |
+| `providers_json` | `""` | Optional JSON override of the provider list (else the compiled-in 11) |
 | `bucket_name` | `barometer-data` | S3 bucket (names are globally unique — change this) |
 | `name_prefix` | `barometer` | Prefix for resource names |
 
@@ -151,7 +172,7 @@ scripts/seed.sh    # invokes the Lambda once
 
 `scripts/deploy.sh` builds the web bundle and the Lambda zip, runs `terraform apply`, and syncs
 `packages/web/dist` to the `/app` prefix with the right cache headers (hashed assets immutable; the HTML
-entries — `index.html`, `about.html`, and the `landing.html` redirect — re-uploaded `no-cache` and
+entries — `index.html`, `archive.html`, `about.html`, and the `landing.html` redirect — re-uploaded `no-cache` and
 invalidated so deploys are picked up immediately). The engine's status/history JSON is written by the
 Lambda, never by the deploy.
 

@@ -44,7 +44,7 @@ function baseDeps(adapters: ProviderAdapter[], store = new MemoryStore()): RunDe
 }
 
 describe("runOnce", () => {
-  it("writes all six data files and survives a throwing adapter", async () => {
+  it("writes data files plus public outputs and survives a throwing adapter", async () => {
     const store = new MemoryStore();
     // "good" is down so there's an active incident to archive.
     const summary = await runOnce(baseDeps([okAdapter("good", "major_outage"), throwingAdapter("bad")], store));
@@ -61,6 +61,8 @@ describe("runOnce", () => {
     const incidents = await store.readJson("history/incidents.json", IncidentsFileSchema, null as never);
     expect(incidents.incidents).toHaveLength(1);
     expect(incidents.incidents[0]).toMatchObject({ key: "good:i", providerId: "good", resolvedAt: null });
+    expect(store.readText("status/badge.svg")).toContain("<svg");
+    expect(store.readText("history/incidents.atom")).toContain("<feed");
   });
 
   it("fetches every adapter even when there are more adapters than the concurrency cap", async () => {
@@ -162,5 +164,7 @@ describe("runOnce", () => {
     expect(await store.readJson("history/recent.json", RecentFileSchema, null as never)).toBeNull();
     expect(await store.readJson("history/rollups.json", RollupsFileSchema, null as never)).toBeNull();
     expect(await store.readJson("history/incidents.json", IncidentsFileSchema, null as never)).toBeNull();
+    expect(store.readText("status/badge.svg")).toContain("<svg");
+    expect(store.readText("history/incidents.atom")).toBeNull();
   });
 });

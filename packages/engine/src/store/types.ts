@@ -9,4 +9,5 @@ import type { ZodType } from "zod";
 export interface Store {
   readJson<T>(key: string, schema: ZodType<T>, fallback: T): Promise<T>;
   writeJson(key: string, value: unknown, cacheControl: string): Promise<void>;
+  writeText(key: string, value: string, contentType: string, cacheControl: string): Promise<void>;
 }

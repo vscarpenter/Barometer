@@ -28,6 +28,7 @@ describe("AzureAdapter", () => {
   it("maps a healthy (empty) feed to operational with no incidents", async () => {
     const snap = await new AzureAdapter(config, deps(fixture("azure-healthy.xml"))).fetchSnapshot();
     expect(snap.status).toBe("operational");
+    expect(snap.statusByScope).toEqual({ us: "operational", global: "operational" });
     expect(snap.activeIncidents).toEqual([]);
     expect(snap.id).toBe("azure");
     expect(snap.displayName).toBe("Microsoft Azure");
@@ -38,6 +39,7 @@ describe("AzureAdapter", () => {
   it("maps an incident feed to major_outage (worst across items) and populates activeIncidents", async () => {
     const snap = await new AzureAdapter(config, deps(fixture("azure-incident.xml"))).fetchSnapshot();
     expect(snap.status).toBe("major_outage");
+    expect(snap.statusByScope).toEqual({ us: "major_outage", global: "major_outage" });
     expect(snap.activeIncidents).toHaveLength(2);
 
     // First item: outage → major impact
@@ -108,8 +110,33 @@ describe("AzureAdapter", () => {
 </rss>`;
     const snap = await new AzureAdapter(config, deps(euOnly)).fetchSnapshot();
     expect(snap.status).toBe("operational");
+    expect(snap.statusByScope).toEqual({ us: "operational", global: "major_outage" });
     expect(snap.activeIncidents).toHaveLength(1);
     expect(snap.activeIncidents[0]!.regions).toEqual(expect.arrayContaining(["eu-detected"]));
+  });
+
+  it("marks configured limited incidents and excludes them from scoped readings", async () => {
+    const limited: ProviderConfig = {
+      ...config,
+      relevance: { limitedKeywords: ["preview portal"] },
+    };
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Azure Status</title>
+    <item>
+      <title><![CDATA[Azure Preview Portal – Degraded experience]]></title>
+      <description><![CDATA[Impact is limited to the preview portal.]]></description>
+      <pubDate>Wed, 25 Jun 2026 12:30:00 Z</pubDate>
+      <link>https://azure.status.microsoft/en-us/status/</link>
+      <guid>limited-1</guid>
+    </item>
+  </channel>
+</rss>`;
+    const snap = await new AzureAdapter(limited, deps(xml)).fetchSnapshot();
+    expect(snap.status).toBe("operational");
+    expect(snap.statusByScope).toEqual({ us: "operational", global: "operational" });
+    expect(snap.activeIncidents[0]!.relevance).toBe("limited");
   });
 
   it("uses deps.now() as fallback startedAt when pubDate is missing or invalid", async () => {

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { regionsAreUsRelevant, type ProviderSnapshot, type ProviderStatus, type Incident } from "@barometer/types";
 import { fetchConditionally } from "./conditional.js";
 import type { ProviderAdapter, AdapterDeps, ProviderConfig, SnapshotFetchContext } from "./types.js";
+import { scopedStatuses } from "./relevance.js";
 
 /**
  * Adapter for the AWS Health public endpoint. Fetches:
@@ -147,6 +148,7 @@ export class AwsAdapter implements ProviderAdapter {
           id: this.config.id,
           displayName: this.config.displayName,
           status: "operational",
+          statusByScope: scopedStatuses("operational"),
           activeIncidents: [],
           checkedAt: this.deps.now(),
           sourceUrl: this.sourceUrl,
@@ -172,16 +174,21 @@ export class AwsAdapter implements ProviderAdapter {
       });
 
       // Overall = worst single-event status across US-relevant events only
-      let overallStatus: ProviderStatus = "operational";
+      let usStatus: ProviderStatus = "operational";
+      let globalStatus: ProviderStatus = "operational";
       for (const ev of events) {
-        if (!regionsAreUsRelevant(regionsFromArn(ev.arn))) continue;
-        overallStatus = worseStatus(overallStatus, deriveEventStatus(ev.status, ev.arn));
+        const eventStatus = deriveEventStatus(ev.status, ev.arn);
+        globalStatus = worseStatus(globalStatus, eventStatus);
+        if (regionsAreUsRelevant(regionsFromArn(ev.arn))) {
+          usStatus = worseStatus(usStatus, eventStatus);
+        }
       }
 
       return {
         id: this.config.id,
         displayName: this.config.displayName,
-        status: overallStatus,
+        status: usStatus,
+        statusByScope: scopedStatuses(usStatus, globalStatus),
         activeIncidents,
         checkedAt: this.deps.now(),
         sourceUrl: this.sourceUrl,
@@ -196,6 +203,7 @@ export class AwsAdapter implements ProviderAdapter {
       id: this.config.id,
       displayName: this.config.displayName,
       status: "unknown",
+      statusByScope: scopedStatuses("unknown"),
       activeIncidents: [],
       checkedAt: this.deps.now(),
       sourceUrl: this.sourceUrl,

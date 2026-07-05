@@ -1,5 +1,6 @@
 import {
   buildOverallReading,
+  buildOverallReadings,
   CurrentFileSchema,
   StateFileSchema,
   RecentFileSchema,
@@ -18,15 +19,18 @@ import type { Notifier } from "./alerting/notifier.js";
 import { appendRecent, updateRollups } from "./history.js";
 import { updateIncidents } from "./incidents.js";
 import { buildSummary } from "./summary.js";
+import { renderBadgeSvg, renderIncidentsAtom } from "./publicOutputs.js";
 import { stepAlerts, type Notification } from "./alerting/machine.js";
 
 const KEYS = {
   current: "status/current.json",
   summary: "status/summary.json",
+  badge: "status/badge.svg",
   state: "status/state.json",
   recent: "history/recent.json",
   rollups: "history/rollups.json",
   incidents: "history/incidents.json",
+  incidentsAtom: "history/incidents.atom",
 } as const;
 
 const SHORT_CACHE = "max-age=60";
@@ -65,6 +69,7 @@ export async function runOnce(deps: RunDeps): Promise<SummaryFile> {
 
   const summary = buildSummary(snapshots, history.recent, history.rollups, context.nowMs, context.nowIso);
   await context.store.writeJson(KEYS.summary, summary, SHORT_CACHE);
+  await writePublicOutputs(context.store, summary, history);
 
   const { state, notifications } = stepAlerts(inputs.prevState, snapshots, context.nowIso);
   mergeEtagsIntoState(state, etags);
@@ -165,7 +170,11 @@ function updateHistoryForMode(
 
 async function writeCurrent(store: Store, snapshots: ProviderSnapshot[], nowIso: string): Promise<void> {
   const overall = buildOverallReading(snapshots, nowIso);
-  await store.writeJson(KEYS.current, { generatedAt: nowIso, overall, providers: snapshots }, SHORT_CACHE);
+  await store.writeJson(
+    KEYS.current,
+    { generatedAt: nowIso, overall, overallByScope: buildOverallReadings(snapshots, nowIso), providers: snapshots },
+    SHORT_CACHE,
+  );
 }
 
 async function writeHistory(store: Store, history: HistoryUpdate): Promise<void> {
@@ -173,6 +182,18 @@ async function writeHistory(store: Store, history: HistoryUpdate): Promise<void>
   await store.writeJson(KEYS.recent, history.recent, SHORT_CACHE);
   await store.writeJson(KEYS.rollups, history.rollups, SHORT_CACHE);
   await store.writeJson(KEYS.incidents, history.incidents, SHORT_CACHE);
+}
+
+async function writePublicOutputs(store: Store, summary: SummaryFile, history: HistoryUpdate): Promise<void> {
+  await store.writeText(KEYS.badge, renderBadgeSvg(summary), "image/svg+xml", SHORT_CACHE);
+  if (history.shouldWrite) {
+    await store.writeText(
+      KEYS.incidentsAtom,
+      renderIncidentsAtom(history.incidents, summary.generatedAt),
+      "application/atom+xml",
+      SHORT_CACHE,
+    );
+  }
 }
 
 function mergeEtagsIntoState(state: StateFile, etags: Record<string, string | null>): void {
@@ -215,6 +236,7 @@ async function fetchAllSnapshots(
           id: adapter.id,
           displayName: adapter.id,
           status: "unknown",
+          statusByScope: { us: "unknown", global: "unknown" },
           activeIncidents: [],
           checkedAt: nowIso,
           sourceUrl: "",

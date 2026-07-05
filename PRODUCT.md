@@ -6,15 +6,15 @@ product
 
 ## Users
 
-People who depend on the big cloud, network, and AI providers and need to know, fast, whether those providers are healthy right now: developers, SRE / ops, and technically literate users mid-incident or doing a routine check. Their context is a glance, not a session. The recurring question is "is it me, or is the internet down?", and the alternative is opening nine separate vendor status pages and reconciling nine different formats by hand.
+People who depend on the big cloud, network, and AI providers and need to know, fast, whether those providers are healthy right now: developers, SRE / ops, and technically literate users mid-incident or doing a routine check. Their context is a glance, not a session. The recurring question is "is it me, or is the internet down?", and the alternative is opening separate vendor status pages, checking DNS resolvers, and reconciling different formats by hand.
 
 The job to be done: confirm at a glance whether the providers they rely on are operational, and when they are not, see which ones and how bad, without false alarms and without digging.
 
 ## Product Purpose
 
-Barometer is a serverless internet-health monitor. A scheduled AWS Lambda reads the public status of nine major cloud / network / AI providers every 5 minutes, normalizes their wildly different formats into one schema, writes tiered JSON to a private S3 bucket, and a vanilla-TypeScript dashboard (served by CloudFront) answers a single question: "is the internet healthy right now?"
+Barometer is a serverless internet-health monitor. A scheduled AWS Lambda reads eleven cloud / network / AI sources every 5 minutes, normalizes their wildly different formats into one schema, writes tiered JSON and public feed artifacts to a private S3 bucket, and a vanilla-TypeScript dashboard (served by CloudFront) answers a single question: "is the internet healthy right now?"
 
-Success is a reading that is fast, trustworthy, and honest about uncertainty: a one-glance overall verdict, per-provider detail on demand (active incidents, 90-day uptime, recently resolved), and transition-only email alerts, all running for a few dollars a month with no servers, API, or database.
+Success is a reading that is fast, trustworthy, and honest about uncertainty: a one-glance overall verdict, US/global and personal-stack views, per-provider detail on demand (active incidents, 90-day uptime, recently resolved), a searchable archive, public badge/feed outputs, and transition-only email alerts, all running for a few dollars a month with no servers, API, or database.
 
 ## Brand Personality
 

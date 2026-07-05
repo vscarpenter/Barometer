@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IncidentRelevanceSchema } from "./status.js";
 
 /**
  * Incident archive (v2). v1 threw resolved incidents away — history was only a
@@ -24,6 +25,9 @@ export const IncidentRecordSchema = z.object({
   impact: IncidentImpactSchema, // peak impact seen over the record's life
   url: z.string(),
   regions: z.array(z.string()).optional(),
+  relevance: IncidentRelevanceSchema.optional(),
+  relevanceReason: z.string().optional(),
+  components: z.array(z.string()).optional(),
   firstSeen: z.string(), // ISO — first run we saw it active
   lastSeen: z.string(), // ISO — most recent run still active
   resolvedAt: z.string().nullable(), // ISO when it left the active set; null = ongoing

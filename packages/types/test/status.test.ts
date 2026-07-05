@@ -18,6 +18,7 @@ describe("status schema", () => {
       id: "cloudflare",
       displayName: "Cloudflare",
       status: "operational",
+      statusByScope: { us: "operational", global: "degraded" },
       activeIncidents: [],
       checkedAt: "2026-06-25T00:00:00.000Z",
       sourceUrl: "https://www.cloudflarestatus.com",
@@ -38,6 +39,9 @@ describe("status schema", () => {
           status: "investigating",
           startedAt: "2026-06-25T00:00:00.000Z",
           url: "https://www.githubstatus.com/incidents/abc123",
+          relevance: "limited",
+          relevanceReason: "Product-specific incident",
+          components: ["Actions"],
         },
       ],
       checkedAt: "2026-06-25T00:05:00.000Z",
@@ -71,6 +75,28 @@ describe("status schema", () => {
           status: "investigating",
           startedAt: "2026-06-25T00:00:00.000Z",
           url: "https://x",
+        },
+      ],
+      checkedAt: "2026-06-25T00:00:00.000Z",
+      sourceUrl: "https://x",
+    });
+    expect(bad.success).toBe(false);
+  });
+
+  it("rejects invalid incident relevance", () => {
+    const bad = ProviderSnapshotSchema.safeParse({
+      id: "x",
+      displayName: "X",
+      status: "degraded",
+      activeIncidents: [
+        {
+          id: "1",
+          title: "t",
+          impact: "minor",
+          status: "investigating",
+          startedAt: "2026-06-25T00:00:00.000Z",
+          url: "https://x",
+          relevance: "maybe",
         },
       ],
       checkedAt: "2026-06-25T00:00:00.000Z",

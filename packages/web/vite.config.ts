@@ -26,6 +26,7 @@ export default defineConfig({
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         landing: fileURLToPath(new URL("./landing.html", import.meta.url)),
         about: fileURLToPath(new URL("./about.html", import.meta.url)),
+        archive: fileURLToPath(new URL("./archive.html", import.meta.url)),
       },
     },
   },

@@ -17,6 +17,18 @@ export const PROVIDER_STATUSES = [
 export const ProviderStatusSchema = z.enum(PROVIDER_STATUSES);
 export type ProviderStatus = z.infer<typeof ProviderStatusSchema>;
 
+export const ReadingScopeSchema = z.enum(["us", "global"]);
+export type ReadingScope = z.infer<typeof ReadingScopeSchema>;
+
+export const StatusByScopeSchema = z.object({
+  us: ProviderStatusSchema,
+  global: ProviderStatusSchema,
+});
+export type StatusByScope = z.infer<typeof StatusByScopeSchema>;
+
+export const IncidentRelevanceSchema = z.enum(["core", "limited"]);
+export type IncidentRelevance = z.infer<typeof IncidentRelevanceSchema>;
+
 export const IncidentSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -25,6 +37,9 @@ export const IncidentSchema = z.object({
   startedAt: z.string(), // ISO 8601
   url: z.string(),
   regions: z.array(z.string()).optional(), // affected region ids; absent = unknown (fail-open)
+  relevance: IncidentRelevanceSchema.optional(), // omitted = core; limited remains visible but not counted
+  relevanceReason: z.string().optional(),
+  components: z.array(z.string()).optional(),
 });
 export type Incident = z.infer<typeof IncidentSchema>;
 
@@ -32,6 +47,7 @@ export const ProviderSnapshotSchema = z.object({
   id: z.string(),
   displayName: z.string(),
   status: ProviderStatusSchema,
+  statusByScope: StatusByScopeSchema.optional(), // status remains the default US/core view
   activeIncidents: z.array(IncidentSchema),
   checkedAt: z.string(), // ISO 8601, when we fetched it
   sourceUrl: z.string(),

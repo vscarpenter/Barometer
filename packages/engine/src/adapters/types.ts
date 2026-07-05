@@ -23,6 +23,12 @@ export const ProbeConfigSchema = z.object({
 });
 export type ProbeConfig = z.infer<typeof ProbeConfigSchema>;
 
+export const RelevanceConfigSchema = z.object({
+  coreKeywords: z.array(z.string()).optional(),
+  limitedKeywords: z.array(z.string()).optional(),
+});
+export type RelevanceConfig = z.infer<typeof RelevanceConfigSchema>;
+
 export const ProviderConfigSchema = z.object({
   id: z.string(),
   displayName: z.string(),
@@ -31,6 +37,7 @@ export const ProviderConfigSchema = z.object({
   componentFilter: z.array(z.string()).optional(), // watch only specific components
   probe: ProbeConfigSchema.optional(), // required when type === "probe"
   healthProbe: z.string().optional(), // confirm a real outage when the status feed is down
+  relevance: RelevanceConfigSchema.optional(), // core/limited incident keyword rules
 });
 export type ProviderConfig = z.infer<typeof ProviderConfigSchema>;
 

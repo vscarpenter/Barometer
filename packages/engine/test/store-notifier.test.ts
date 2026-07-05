@@ -23,6 +23,12 @@ describe("MemoryStore", () => {
     await store.writeJson("bad.json", { n: "not a number" }, "max-age=60");
     expect(await store.readJson("bad.json", Schema, { n: 0 })).toEqual({ n: 0 });
   });
+
+  it("can store plain text artifacts", async () => {
+    const store = new MemoryStore();
+    await store.writeText("status/badge.svg", "<svg/>", "image/svg+xml", "max-age=60");
+    expect(store.readText("status/badge.svg")).toBe("<svg/>");
+  });
 });
 
 describe("ConsoleNotifier", () => {

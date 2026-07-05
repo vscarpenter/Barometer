@@ -18,4 +18,12 @@ export class MemoryStore implements Store {
   async writeJson(key: string, value: unknown, _cacheControl: string): Promise<void> {
     this.data.set(key, JSON.stringify(value));
   }
+
+  async writeText(key: string, value: string, _contentType: string, _cacheControl: string): Promise<void> {
+    this.data.set(key, value);
+  }
+
+  readText(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
 }

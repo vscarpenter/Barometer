@@ -18,6 +18,9 @@ import {
   type RollupsFile,
   type IncidentsFile,
   type ProviderStatus,
+  type SummaryProvider,
+  buildOverallReading,
+  statusForScope,
 } from "@barometer/types";
 import { createPoller, isStale, secondsAgo, formatAgo } from "./poll.js";
 import { el, svgEl } from "./render/dom.js";
@@ -25,12 +28,14 @@ import { createHeadline } from "./render/headline.js";
 import { renderCard } from "./render/card.js";
 import { createBannerRegion, updateBannerRegion } from "./render/banner.js";
 import { createProblemsFilter } from "./render/filter.js";
+import { createViewControls } from "./render/viewControls.js";
 import { pendingWindowLabels } from "./render/uptimeWindows.js";
 import { sortProvidersBySeverity, offenders } from "./render/order.js";
 import { needleAngleFor } from "./render/dial.js";
 import { openProviderDialog, resolvedFor } from "./render/dialog.js";
 import { buildThemeToggle } from "./render/theme.js";
 import { buildFooter } from "./render/footer.js";
+import { readViewPrefs, writeViewPrefs, syncViewPrefsUrl, type ViewPrefs } from "./viewPrefs.js";
 
 const SUMMARY_URL = "/status/summary.json";
 const RECENT_URL = "/history/recent.json";
@@ -49,6 +54,7 @@ let recent: RecentFile | null = null;
 let rollups: RollupsFile | null = null;
 let incidents: IncidentsFile | null = null;
 let failed = false;
+let prefs: ViewPrefs = readViewPrefs();
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 app.replaceChildren();
@@ -78,11 +84,21 @@ const filter = createProblemsFilter(() => {
   problemsOnly = !problemsOnly;
   render();
 });
+const viewControls = createViewControls({
+  prefs,
+  onChange: (next) => {
+    prefs = next;
+    writeViewPrefs(prefs);
+    syncViewPrefsUrl(prefs);
+    render();
+  },
+});
 
 app.append(
   buildMasthead(statusDot, updatedText),
   bannerSlot,
   readingSlot,
+  viewControls.element,
   filter.element,
   gridSlot,
   historyNote,
@@ -107,12 +123,30 @@ function recentFor(id: string): ProviderStatus[] {
     .filter((s): s is ProviderStatus => Boolean(s));
 }
 
+function providerForScope(provider: SummaryProvider, scope: ViewPrefs["scope"]): SummaryProvider {
+  const status = statusForScope(provider, scope);
+  return { ...provider, status };
+}
+
+function providersForView(data: SummaryFile, view: ViewPrefs): SummaryProvider[] {
+  const scoped = data.providers.map((provider) => providerForScope(provider, view.scope));
+  if (view.stackMode !== "stack") return scoped;
+  const selected = new Set(view.stack);
+  return scoped.filter((provider) => selected.has(provider.id));
+}
+
+function overallForView(data: SummaryFile, providers: SummaryProvider[], view: ViewPrefs): SummaryFile["overall"] {
+  if (view.stackMode === "stack") return buildOverallReading(providers, data.generatedAt);
+  return data.overallByScope?.[view.scope] ?? buildOverallReading(providers, data.generatedAt);
+}
+
 function render(): void {
   if (!summary) {
     setMastheadStatus("unknown");
     bannerSlot.replaceChildren();
     gridSlot.replaceChildren();
     filter.update(0, false);
+    viewControls.update([], prefs);
     historyNote.hidden = true;
     readingSlot.replaceChildren(
       stateMessage(failed ? "Couldn't reach the barometer. Retrying…" : "Reading the barometer…"),
@@ -124,20 +158,24 @@ function render(): void {
   // shouldn't blank the page — fall back to a visible error state.
   try {
     const nowMs = Date.now();
-    setMastheadStatus(summary.overall.status);
+    const scopedProviders = summary.providers.map((provider) => providerForScope(provider, prefs.scope));
+    const providers = providersForView(summary, prefs);
+    const overall = overallForView(summary, providers, prefs);
+    setMastheadStatus(overall.status);
     updateBannerRegion(bannerSlot, summary.generatedAt, nowMs, isStale(summary.generatedAt, nowMs));
-    headline.update(summary.overall, offenders(summary.providers));
+    headline.update(overall, offenders(providers), prefs.scope);
     if (headline.element.parentNode !== readingSlot) readingSlot.replaceChildren(headline.element);
-    const all = sortProvidersBySeverity(summary.providers);
-    const problems = offenders(summary.providers); // the down set the headline names
+    viewControls.update(scopedProviders, prefs);
+    const all = sortProvidersBySeverity(providers);
+    const problems = offenders(providers); // the down set the headline names
     filter.update(problems.length, problemsOnly);
     // Show only the down providers when the filter is on and there's something to
     // show; otherwise the full worst-first grid.
     const visible = problemsOnly && problems.length ? problems : all;
     gridSlot.replaceChildren(
       ...(visible.length
-        ? visible.map((p) => renderCard(p, recentFor(p.id), openDialogFor))
-        : [stateMessage("No providers configured.")]),
+        ? visible.map((p) => renderCard(p, recentFor(p.id), openDialogFor, prefs.scope))
+        : [stateMessage(prefs.stackMode === "stack" ? "No providers selected." : "No providers configured.")]),
     );
     const pending = pendingWindowLabels(summary.providers.map((p) => p.uptime));
     historyNote.hidden = pending.length === 0;
@@ -149,6 +187,7 @@ function render(): void {
     bannerSlot.replaceChildren();
     gridSlot.replaceChildren();
     filter.update(0, false);
+    viewControls.update([], prefs);
     historyNote.hidden = true;
     readingSlot.replaceChildren(stateMessage("Something went wrong rendering the dashboard."));
   }
@@ -159,6 +198,7 @@ function openDialogFor(provider: SummaryFile["providers"][number]): void {
     provider,
     rollups,
     resolvedIncidents: resolvedFor(incidents, provider.id),
+    scope: prefs.scope,
   });
   // Return focus to the provider's CURRENT card on close — by id, so it still
   // works if a poll re-rendered the grid and replaced the tile that opened it.

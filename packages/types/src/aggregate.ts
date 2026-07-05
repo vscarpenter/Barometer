@@ -1,5 +1,7 @@
 import type { ProviderStatus, ProviderSnapshot, OverallReading } from "./status.js";
 import { classify } from "./availability.js";
+import { statusForScope } from "./readings.js";
+import type { ReadingScope } from "./status.js";
 
 /**
  * Severity rank for the worst-case overall reading (SPEC §4). maintenance and
@@ -48,13 +50,24 @@ export function overallStatus(statuses: ProviderStatus[]): ProviderStatus {
 export function buildOverallReading(
   snapshots: ProviderSnapshot[],
   generatedAt: string,
+  scope: ReadingScope = "us",
 ): OverallReading {
-  const status = overallStatus(snapshots.map((s) => s.status));
+  const status = overallStatus(snapshots.map((s) => statusForScope(s, scope)));
   return {
     status,
     label: weatherLabel(status),
-    providersOperational: snapshots.filter((s) => s.status === "operational").length,
+    providersOperational: snapshots.filter((s) => statusForScope(s, scope) === "operational").length,
     providersTotal: snapshots.length,
     generatedAt,
+  };
+}
+
+export function buildOverallReadings(
+  snapshots: ProviderSnapshot[],
+  generatedAt: string,
+): Record<ReadingScope, OverallReading> {
+  return {
+    us: buildOverallReading(snapshots, generatedAt, "us"),
+    global: buildOverallReading(snapshots, generatedAt, "global"),
   };
 }

@@ -1,10 +1,10 @@
-import type { SummaryProvider, RollupsFile, IncidentRecord } from "@barometer/types";
-import { isUsRelevant } from "@barometer/types";
+import type { SummaryProvider, RollupsFile, IncidentRecord, ReadingScope } from "@barometer/types";
+import { incidentCountsForScope } from "@barometer/types";
 import { el } from "./dom.js";
 import { statusLabel, makeStatusIcon } from "./status.js";
 import { renderUptimeBar } from "./uptimeBar.js";
 import { renderUptimeWindows } from "./uptimeWindows.js";
-import { incidentTitle, regionTag } from "./incident.js";
+import { incidentTitle, incidentTag } from "./incident.js";
 import { secondsAgo, formatAgo } from "../poll.js";
 
 /** Everything the drill-down needs, gathered from the live pollers at open time. */
@@ -13,6 +13,7 @@ export interface ProviderDialogData {
   rollups: RollupsFile | null;
   resolvedIncidents: IncidentRecord[];
   now?: number;
+  scope?: ReadingScope;
 }
 
 function startedAgo(startedAt: string, now: number): string {
@@ -30,6 +31,7 @@ function impactDot(impact: string): HTMLElement {
 /** Build (but don't show) the provider drill-down dialog. */
 export function renderProviderDialog(data: ProviderDialogData): HTMLDialogElement {
   const now = data.now ?? Date.now();
+  const scope = data.scope ?? "us";
   const { provider } = data;
   const dialog = document.createElement("dialog");
   dialog.className = "provider-dialog";
@@ -63,14 +65,14 @@ export function renderProviderDialog(data: ProviderDialogData): HTMLDialogElemen
   incHeading.textContent = active.length ? "Active incidents" : "No active incidents";
   incSection.appendChild(incHeading);
   for (const inc of active) {
-    const counted = isUsRelevant(inc);
+    const counted = incidentCountsForScope(inc, scope);
     const row = el("div", counted ? "dlg-incident" : "dlg-incident dlg-incident--muted");
     const head = el("div", "dlg-incident__head");
     head.append(impactDot(inc.impact), incidentTitle(inc.title, inc.url));
     const meta = el("p", "dlg-incident__meta");
     meta.textContent = `${inc.impact} · ${inc.status} · ${startedAgo(inc.startedAt, now)}`;
     row.append(head, meta);
-    const tag = regionTag(inc.regions, counted);
+    const tag = incidentTag(inc, counted, scope);
     if (tag) row.appendChild(tag);
     incSection.appendChild(row);
   }

@@ -1,4 +1,4 @@
-import type { OverallReading, SummaryProvider } from "@barometer/types";
+import type { OverallReading, ReadingScope, SummaryProvider } from "@barometer/types";
 import { el } from "./dom.js";
 import { statusLabel, makeStatusIcon } from "./status.js";
 import { renderDial, updateDial } from "./dial.js";
@@ -21,7 +21,7 @@ const SCALE_LABELS = ["Stormy", "Unsettled", "Changeable", "Fair"] as const;
 
 export interface HeadlineComponent {
   element: HTMLElement;
-  update(overall: OverallReading, offenders?: Offender[]): void;
+  update(overall: OverallReading, offenders?: Offender[], scope?: ReadingScope): void;
 }
 
 /**
@@ -76,13 +76,19 @@ export function createHeadline(): HeadlineComponent {
   // Toggled in/out between sub and dial as offenders come and go.
   let offendersEl: HTMLElement | null = null;
 
-  function update(overall: OverallReading, offenders: Offender[] = []): void {
+  function update(overall: OverallReading, offenders: Offender[] = [], readingScope: ReadingScope = "us"): void {
     section.setAttribute("data-status", overall.status);
     section.setAttribute("aria-label", `Overall internet health: ${statusLabel(overall.status)}`);
     section.style.setProperty("--c", `var(--status-${overall.status})`);
 
     icon.replaceChildren(makeStatusIcon(overall.status, 26));
     weather.textContent = overall.label;
+    scope.textContent = readingScope === "global" ? "Global" : "US scope";
+    scope.title =
+      readingScope === "global"
+        ? "This reading counts core incidents from every reported region."
+        : "This reading is scoped to the US: only incidents affecting the United States count toward it. " +
+          "A provider's purely non-US incident stays visible on its tile but never moves the overall reading.";
 
     const count = el("span", "reading__count");
     count.textContent = `${overall.providersOperational} of ${overall.providersTotal}`;
@@ -110,8 +116,8 @@ export function createHeadline(): HeadlineComponent {
 }
 
 /** One-shot reading band — convenience for tests and any non-persistent caller. */
-export function renderHeadline(overall: OverallReading, offenders: Offender[] = []): HTMLElement {
+export function renderHeadline(overall: OverallReading, offenders: Offender[] = [], scope: ReadingScope = "us"): HTMLElement {
   const headline = createHeadline();
-  headline.update(overall, offenders);
+  headline.update(overall, offenders, scope);
   return headline.element;
 }

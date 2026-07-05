@@ -25,12 +25,16 @@ export class S3Store implements Store {
   }
 
   async writeJson(key: string, value: unknown, cacheControl: string): Promise<void> {
+    await this.writeText(key, JSON.stringify(value), "application/json", cacheControl);
+  }
+
+  async writeText(key: string, value: string, contentType: string, cacheControl: string): Promise<void> {
     await this.client.send(
       new PutObjectCommand({
         Bucket: this.bucket,
         Key: key,
-        Body: JSON.stringify(value),
-        ContentType: "application/json",
+        Body: value,
+        ContentType: contentType,
         CacheControl: cacheControl,
       }),
     );

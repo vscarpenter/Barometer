@@ -28,11 +28,13 @@ describe("main.ts entrypoint", () => {
     expect(document.querySelector(".masthead")).not.toBeNull();
   });
 
-  it("mounts the shared footer with Home marked current and an About link", async () => {
+  it("mounts the shared footer with Home marked current and Archive/About links", async () => {
     await import("../src/main.js");
     const footer = document.querySelector("footer.footer");
     expect(footer).not.toBeNull();
     const about = footer!.querySelector<HTMLAnchorElement>('a[href="/about.html"]');
+    const archive = footer!.querySelector<HTMLAnchorElement>('a[href="/archive.html"]');
+    expect(archive?.textContent).toBe("Archive");
     expect(about?.textContent).toBe("About");
     expect(footer!.querySelector('a[href="/"]')?.getAttribute("aria-current")).toBe("page");
     expect(document.body.textContent).not.toContain("weather labels are presentation only");
