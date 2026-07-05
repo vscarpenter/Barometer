@@ -5,17 +5,17 @@ describe("Telegram schemas", () => {
   it("accepts a private subscriber registry", () => {
     expect(
       TelegramSubscribersFileSchema.safeParse({
-        nextUpdateId: 618717792,
+        nextUpdateId: 43,
         updatedAt: "2026-07-05T12:00:00.000Z",
         subscribers: [
           {
-            chatId: "8504470004",
+            chatId: "987654321",
             chatType: "private",
             status: "active",
             subscribedAt: "2026-07-05T12:00:00.000Z",
             lastSeenAt: "2026-07-05T12:05:00.000Z",
-            firstName: "Vinny",
-            username: "vscarpentercb",
+            firstName: "Ada",
+            username: "ada_lovelace",
           },
         ],
       }).success,

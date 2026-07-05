@@ -49,8 +49,23 @@ export class CompositeNotifier implements Notifier {
         failures.push(err);
       }
     }
-    if (failures.length === 1) throw failures[0];
-    if (failures.length > 1) throw new AggregateError(failures, "Multiple notifiers failed");
+    // Throw only when NOTHING was delivered: the run aborts before persisting
+    // alert state, so the transition retries next cycle. A partial failure must
+    // not throw — rethrowing after a successful channel would replay the same
+    // alert there every 5 minutes until the broken channel recovers.
+    if (failures.length === this.notifiers.length && failures.length > 0) {
+      if (failures.length === 1) throw failures[0];
+      throw new AggregateError(failures, "All notifiers failed");
+    }
+    for (const err of failures) {
+      console.log(
+        JSON.stringify({
+          ts: new Date().toISOString(),
+          event: "notifier_partial_failure",
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    }
   }
 }
 
@@ -100,10 +115,16 @@ export interface TelegramSubscribersNotifierOptions {
 }
 
 export class TelegramSubscribersNotifier implements Notifier {
+  // One registry read per notifier instance (= per Lambda invocation): the
+  // sync step already read/wrote this key moments earlier, and a run with N
+  // transitions should not issue N identical S3 GETs.
+  private registryPromise?: ReturnType<typeof readTelegramSubscribersFile>;
+
   constructor(private readonly options: TelegramSubscribersNotifierOptions) {}
 
   async send(notification: Notification): Promise<void> {
-    const registry = await readTelegramSubscribersFile(this.options.store, new Date().toISOString());
+    this.registryPromise ??= readTelegramSubscribersFile(this.options.store, new Date().toISOString());
+    const registry = await this.registryPromise;
     const subscribers = registry.subscribers.filter((subscriber) => subscriber.status === "active");
     for (const subscriber of subscribers) {
       try {

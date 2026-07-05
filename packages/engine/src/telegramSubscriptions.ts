@@ -57,6 +57,27 @@ export function normalizeBotUsername(input: string): string {
   return value;
 }
 
+/**
+ * Handler-facing entry point. The subscription sync is an optional feature:
+ * no failure in it — env/username parsing, Telegram I/O, or S3 — may ever
+ * abort the core monitoring run, so everything is caught and logged here.
+ */
+export async function syncTelegramSubscriptionsSafe(
+  store: Store,
+  env: Record<string, string | undefined>,
+  nowIso: string,
+  fetch?: TelegramFetchLike,
+): Promise<void> {
+  try {
+    await syncTelegramSubscriptions(store, telegramSubscriptionOptionsFromEnv(env, fetch), nowIso);
+  } catch (err) {
+    log({
+      event: "telegram_subscription_sync_failed",
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
 export async function syncTelegramSubscriptions(
   store: Store,
   options: TelegramSubscriptionOptions | null,
@@ -74,7 +95,7 @@ export async function syncTelegramSubscriptions(
       offset: registry.nextUpdateId,
       fetch: options.fetch,
     });
-    const applied = applyTelegramUpdates(registry, updates, nowIso);
+    const applied = applyTelegramUpdates(registry, updates, nowIso, options.botUsername);
     registry = applied.registry;
     await store.writeJson(PRIVATE_SUBSCRIBERS_KEY, registry, PRIVATE_CACHE);
     await sendConfirmations(options, applied.confirmations);
@@ -94,17 +115,18 @@ export async function syncTelegramSubscriptions(
 }
 
 export async function readTelegramSubscribersFile(store: Store, nowIso: string): Promise<TelegramSubscribersFile> {
-  return store.readJson(PRIVATE_SUBSCRIBERS_KEY, TelegramSubscribersFileSchema, {
-    nextUpdateId: null,
-    updatedAt: nowIso,
-    subscribers: [],
-  });
+  // Strict read: this key is the sole copy of irreplaceable state (Telegram
+  // won't re-deliver confirmed updates), so a transient read failure must
+  // throw rather than masquerade as "no subscribers yet" and get written back.
+  const file = await store.readJsonStrict(PRIVATE_SUBSCRIBERS_KEY, TelegramSubscribersFileSchema);
+  return file ?? { nextUpdateId: null, updatedAt: nowIso, subscribers: [] };
 }
 
 export function applyTelegramUpdates(
   registry: TelegramSubscribersFile,
   updates: TelegramUpdate[],
   nowIso: string,
+  botUsername: string,
 ): { registry: TelegramSubscribersFile; confirmations: Confirmation[] } {
   const subscribers = new Map(registry.subscribers.map((subscriber) => [subscriber.chatId, subscriber]));
   const confirmations: Confirmation[] = [];
@@ -114,7 +136,7 @@ export function applyTelegramUpdates(
     nextUpdateId = Math.max(nextUpdateId ?? 0, update.update_id + 1);
     const message = update.message;
     if (!message?.chat) continue;
-    const command = commandFromText(message.text);
+    const command = commandFromText(message.text, botUsername);
     if (!command) continue;
 
     const chatId = String(message.chat.id);
@@ -169,10 +191,15 @@ async function writePublicSubscribeConfig(store: Store, config: TelegramSubscrib
   await store.writeJson(PUBLIC_SUBSCRIBE_CONFIG_KEY, config, SHORT_CACHE);
 }
 
-function commandFromText(text: string | undefined): string | null {
+function commandFromText(text: string | undefined, botUsername: string): string | null {
   if (!text) return null;
-  const match = text.trim().match(/^\/([A-Za-z_]+)(?:@[A-Za-z0-9_]+)?(?:\s|$)/);
-  return match?.[1]?.toLowerCase() ?? null;
+  const match = text.trim().match(/^\/([A-Za-z_]+)(?:@([A-Za-z0-9_]+))?(?:\s|$)/);
+  if (!match) return null;
+  // Telegram delivers every /-prefixed group message to every bot in the chat;
+  // a command explicitly addressed to a different bot is not for us.
+  const mention = match[2];
+  if (mention && mention.toLowerCase() !== botUsername.toLowerCase()) return null;
+  return match[1]!.toLowerCase();
 }
 
 function subscriberFromChat(

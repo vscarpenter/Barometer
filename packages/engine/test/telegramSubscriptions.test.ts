@@ -6,6 +6,7 @@ import {
   normalizeBotUsername,
   PUBLIC_SUBSCRIBE_CONFIG_KEY,
   syncTelegramSubscriptions,
+  syncTelegramSubscriptionsSafe,
   telegramSubscriptionOptionsFromEnv,
 } from "../src/telegramSubscriptions.js";
 import type { TelegramFetchLike } from "../src/telegram.js";
@@ -40,35 +41,36 @@ describe("applyTelegramUpdates", () => {
       { nextUpdateId: null, updatedAt: NOW, subscribers: [] },
       [
         {
-          update_id: 618717790,
+          update_id: 41,
           message: {
             message_id: 1,
             chat: {
-              id: 8504470004,
+              id: 987654321,
               type: "private",
-              first_name: "Vinny",
-              last_name: "Carpenter",
-              username: "vscarpentercb",
+              first_name: "Ada",
+              last_name: "Lovelace",
+              username: "ada_lovelace",
             },
             text: "/start",
           },
         },
       ],
       NOW,
+      "BarometerBot",
     );
 
-    expect(result.registry.nextUpdateId).toBe(618717791);
+    expect(result.registry.nextUpdateId).toBe(42);
     expect(result.registry.subscribers).toEqual([
       {
-        chatId: "8504470004",
+        chatId: "987654321",
         chatType: "private",
         status: "active",
         subscribedAt: NOW,
         lastSeenAt: NOW,
         unsubscribedAt: null,
-        firstName: "Vinny",
-        lastName: "Carpenter",
-        username: "vscarpentercb",
+        firstName: "Ada",
+        lastName: "Lovelace",
+        username: "ada_lovelace",
       },
     ]);
     expect(result.confirmations[0]?.text).toContain("subscribed");
@@ -81,7 +83,7 @@ describe("applyTelegramUpdates", () => {
         updatedAt: NOW,
         subscribers: [
           {
-            chatId: "8504470004",
+            chatId: "987654321",
             chatType: "private",
             status: "active",
             subscribedAt: "2026-07-05T11:00:00.000Z",
@@ -94,22 +96,81 @@ describe("applyTelegramUpdates", () => {
           update_id: 20,
           message: {
             message_id: 2,
-            chat: { id: 8504470004, type: "private", first_name: "Vinny" },
+            chat: { id: 987654321, type: "private", first_name: "Ada" },
             text: "/stop",
           },
         },
       ],
       NOW,
+      "BarometerBot",
     );
 
     expect(result.registry.nextUpdateId).toBe(21);
     expect(result.registry.subscribers[0]).toMatchObject({
-      chatId: "8504470004",
+      chatId: "987654321",
       status: "unsubscribed",
       subscribedAt: "2026-07-05T11:00:00.000Z",
       unsubscribedAt: NOW,
     });
     expect(result.confirmations[0]?.text).toContain("unsubscribed");
+  });
+
+  it("ignores commands addressed to a different bot", () => {
+    // Telegram delivers every /-prefixed group message to every bot in the
+    // chat, so "/stop@OtherBot" reaches us too — acting on it would let any
+    // other bot's users silently unsubscribe a whole group from Barometer.
+    const result = applyTelegramUpdates(
+      {
+        nextUpdateId: 20,
+        updatedAt: NOW,
+        subscribers: [
+          {
+            chatId: "-100555",
+            chatType: "group",
+            status: "active",
+            subscribedAt: "2026-07-05T11:00:00.000Z",
+            lastSeenAt: "2026-07-05T11:00:00.000Z",
+          },
+        ],
+      },
+      [
+        {
+          update_id: 20,
+          message: {
+            message_id: 3,
+            chat: { id: -100555, type: "group", title: "Ops room" },
+            text: "/stop@OtherBot",
+          },
+        },
+      ],
+      NOW,
+      "BarometerBot",
+    );
+
+    expect(result.registry.subscribers[0]?.status).toBe("active");
+    expect(result.confirmations).toEqual([]);
+    expect(result.registry.nextUpdateId).toBe(21); // the update is still consumed
+  });
+
+  it("honors commands mentioning this bot regardless of case", () => {
+    const result = applyTelegramUpdates(
+      { nextUpdateId: null, updatedAt: NOW, subscribers: [] },
+      [
+        {
+          update_id: 1,
+          message: {
+            message_id: 1,
+            chat: { id: 123, type: "private", first_name: "Ada" },
+            text: "/start@BAROMETERBOT",
+          },
+        },
+      ],
+      NOW,
+      "BarometerBot",
+    );
+
+    expect(result.registry.subscribers[0]?.status).toBe("active");
+    expect(result.confirmations).toHaveLength(1);
   });
 });
 
@@ -170,6 +231,40 @@ describe("syncTelegramSubscriptions", () => {
     ]);
   });
 
+  it("propagates a failed private read without overwriting the registry", async () => {
+    // A transient S3 error must never be persisted as an empty registry — that
+    // would permanently wipe every subscriber (updates Telegram has already
+    // confirmed cannot be re-fetched).
+    const existing = {
+      nextUpdateId: 10,
+      updatedAt: "2026-07-05T11:00:00.000Z",
+      subscribers: [
+        {
+          chatId: "123456789",
+          chatType: "private" as const,
+          status: "active" as const,
+          subscribedAt: "2026-07-05T11:00:00.000Z",
+          lastSeenAt: "2026-07-05T11:00:00.000Z",
+        },
+      ],
+    };
+    const store = new MemoryStore();
+    await store.writeJson("private/telegram-subscribers.json", existing, "no-store");
+    const flaky = Object.create(store) as MemoryStore;
+    flaky.readJsonStrict = async () => {
+      throw new Error("S3 throttled");
+    };
+    const fetch: TelegramFetchLike = vi.fn(async () => okJson({ ok: true, result: [] }));
+
+    await expect(
+      syncTelegramSubscriptions(flaky, { botToken: "123:secret-token", botUsername: "BarometerBot", fetch }, NOW),
+    ).rejects.toThrow("S3 throttled");
+
+    expect(await store.readJson("private/telegram-subscribers.json", TelegramSubscribersFileSchema, null as never)).toEqual(
+      existing,
+    );
+  });
+
   it("writes a disabled public config when subscriptions are off", async () => {
     const store = new MemoryStore();
 
@@ -181,5 +276,46 @@ describe("syncTelegramSubscriptions", () => {
       subscriberCount: 0,
       updatedAt: NOW,
     });
+  });
+});
+
+describe("syncTelegramSubscriptionsSafe", () => {
+  // The subscription sync is an optional feature. No failure in it — config
+  // parsing, Telegram, or S3 — may ever abort the core monitoring run.
+  it("swallows and logs a malformed bot username instead of throwing", async () => {
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const store = new MemoryStore();
+
+    await expect(
+      syncTelegramSubscriptionsSafe(
+        store,
+        { TELEGRAM_SUBSCRIPTIONS_ENABLED: "true", TELEGRAM_BOT_TOKEN: "123:t", TELEGRAM_BOT_USERNAME: "bad" },
+        NOW,
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining("telegram_subscription_sync_failed"));
+    spy.mockRestore();
+  });
+
+  it("swallows and logs a failed private read instead of throwing", async () => {
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const store = new MemoryStore();
+    store.readJsonStrict = async () => {
+      throw new Error("S3 throttled");
+    };
+    const fetch: TelegramFetchLike = vi.fn(async () => okJson({ ok: true, result: [] }));
+
+    await expect(
+      syncTelegramSubscriptionsSafe(
+        store,
+        { TELEGRAM_SUBSCRIPTIONS_ENABLED: "true", TELEGRAM_BOT_TOKEN: "123:t", TELEGRAM_BOT_USERNAME: "BarometerBot" },
+        NOW,
+        fetch,
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining("telegram_subscription_sync_failed"));
+    spy.mockRestore();
   });
 });

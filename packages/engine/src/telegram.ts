@@ -6,6 +6,7 @@ export type TelegramFetchLike = (
     method: "POST";
     headers: Record<string, string>;
     body: string;
+    signal?: AbortSignal;
   },
 ) => Promise<{
   ok: boolean;
@@ -13,6 +14,11 @@ export type TelegramFetchLike = (
   json(): Promise<unknown>;
   text(): Promise<string>;
 }>;
+
+// The Telegram calls run ahead of the status pipeline inside a 60s Lambda;
+// without a client-side bound a hung connection would burn the whole run
+// (undici's defaults far exceed the Lambda timeout).
+const TELEGRAM_TIMEOUT_MS = 10_000;
 
 const TelegramChatSchema = z.object({
   id: z.union([z.number(), z.string()]),
@@ -62,6 +68,7 @@ export async function sendTelegramMessage(options: SendTelegramMessageOptions): 
       text: options.text,
       disable_notification: options.disableNotification ?? false,
     }),
+    signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
   });
 
   if (!response.ok) throw new Error(await telegramError("sendMessage", response));
@@ -91,6 +98,7 @@ export async function getTelegramUpdates(options: GetTelegramUpdatesOptions): Pr
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
   });
 
   if (!response.ok) throw new Error(await telegramError("getUpdates", response));

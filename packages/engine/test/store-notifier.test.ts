@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { z } from "zod";
 import { MemoryStore } from "../src/store/memory.js";
+import { S3Store } from "../src/store/s3.js";
 import {
   buildNotifierFromEnv,
   CompositeNotifier,
@@ -45,6 +46,43 @@ describe("MemoryStore", () => {
     const store = new MemoryStore();
     await store.writeText("status/badge.svg", "<svg/>", "image/svg+xml", "max-age=60");
     expect(store.readText("status/badge.svg")).toBe("<svg/>");
+  });
+});
+
+describe("MemoryStore.readJsonStrict", () => {
+  it("returns null for a missing key", async () => {
+    const store = new MemoryStore();
+    expect(await store.readJsonStrict("missing.json", Schema)).toBeNull();
+  });
+
+  it("throws when stored data fails the schema instead of masking corruption", async () => {
+    const store = new MemoryStore();
+    await store.writeJson("bad.json", { n: "not a number" }, "max-age=60");
+    await expect(store.readJsonStrict("bad.json", Schema)).rejects.toThrow();
+  });
+});
+
+describe("S3Store.readJsonStrict", () => {
+  it("returns null when the key does not exist (first run)", async () => {
+    const noSuchKey = Object.assign(new Error("The specified key does not exist."), { name: "NoSuchKey" });
+    const client = { send: vi.fn(async () => { throw noSuchKey; }) };
+    const store = new S3Store("bucket", client as never);
+    expect(await store.readJsonStrict("private/x.json", Schema)).toBeNull();
+  });
+
+  it("rethrows transient S3 errors instead of treating them as an empty file", async () => {
+    const throttled = Object.assign(new Error("Please reduce your request rate."), { name: "SlowDown" });
+    const client = { send: vi.fn(async () => { throw throttled; }) };
+    const store = new S3Store("bucket", client as never);
+    await expect(store.readJsonStrict("private/x.json", Schema)).rejects.toThrow("Please reduce your request rate.");
+  });
+
+  it("parses a present body through the schema", async () => {
+    const client = {
+      send: vi.fn(async () => ({ Body: { transformToString: async () => JSON.stringify({ n: 7 }) } })),
+    };
+    const store = new S3Store("bucket", client as never);
+    expect(await store.readJsonStrict("private/x.json", Schema)).toEqual({ n: 7 });
   });
 });
 
@@ -143,6 +181,57 @@ describe("TelegramSubscribersNotifier", () => {
     expect(JSON.parse(vi.mocked(fetch).mock.calls[0]![1].body).chat_id).toBe("1");
   });
 
+  it("fails loudly when the subscriber registry cannot be read (never a silent empty send)", async () => {
+    // A transient S3 error must surface to the composite notifier, not resolve
+    // as "delivered to zero subscribers" — that would record the transition and
+    // never retry, so every public subscriber would silently miss the alert.
+    const store = new MemoryStore();
+    store.readJsonStrict = async () => {
+      throw new Error("S3 throttled");
+    };
+    const fetch: NonNullable<TelegramNotifierOptions["fetch"]> = vi.fn();
+
+    await expect(new TelegramSubscribersNotifier({ botToken: "123:secret-token", store, fetch }).send(note)).rejects.toThrow(
+      "S3 throttled",
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("reads the registry once per notifier instance across notifications", async () => {
+    const store = new MemoryStore();
+    await store.writeJson(
+      "private/telegram-subscribers.json",
+      {
+        nextUpdateId: 10,
+        updatedAt: "2026-07-05T12:00:00.000Z",
+        subscribers: [
+          {
+            chatId: "1",
+            chatType: "private",
+            status: "active",
+            subscribedAt: "2026-07-05T12:00:00.000Z",
+            lastSeenAt: "2026-07-05T12:00:00.000Z",
+          },
+        ],
+      },
+      "no-store",
+    );
+    const readSpy = vi.spyOn(store, "readJsonStrict");
+    const fetch: NonNullable<TelegramNotifierOptions["fetch"]> = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+      text: async () => "",
+    }));
+    const notifier = new TelegramSubscribersNotifier({ botToken: "123:secret-token", store, fetch });
+
+    await notifier.send(note);
+    await notifier.send(note);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(readSpy).toHaveBeenCalledTimes(1);
+  });
+
   it("logs subscriber delivery failures without failing the alert", async () => {
     const spy = vi.spyOn(console, "log").mockImplementation(() => {});
     const store = new MemoryStore();
@@ -178,22 +267,37 @@ describe("TelegramSubscribersNotifier", () => {
 });
 
 describe("CompositeNotifier", () => {
-  it("attempts every notifier before surfacing a delivery failure", async () => {
-    const sent: string[] = [];
-    const failing: Notifier = {
-      send: async () => {
-        sent.push("failing");
-        throw new Error("delivery failed");
-      },
-    };
-    const succeeding: Notifier = {
-      send: async () => {
-        sent.push("succeeding");
-      },
-    };
+  const failing = (sent: string[], label: string): Notifier => ({
+    send: async () => {
+      sent.push(label);
+      throw new Error(`${label} delivery failed`);
+    },
+  });
+  const succeeding = (sent: string[], label: string): Notifier => ({
+    send: async () => {
+      sent.push(label);
+    },
+  });
 
-    await expect(new CompositeNotifier([failing, succeeding]).send(note)).rejects.toThrow("delivery failed");
-    expect(sent).toEqual(["failing", "succeeding"]);
+  it("resolves and logs when at least one channel delivered", async () => {
+    // Rethrowing after a successful SNS publish would abort the state write,
+    // so the next run re-detects the same transition and sends a duplicate
+    // email every 5 minutes until the broken channel recovers.
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const sent: string[] = [];
+
+    await expect(new CompositeNotifier([succeeding(sent, "sns"), failing(sent, "telegram")]).send(note)).resolves.toBeUndefined();
+
+    expect(sent).toEqual(["sns", "telegram"]);
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining("notifier_partial_failure"));
+    spy.mockRestore();
+  });
+
+  it("attempts every notifier and throws when all fail so the transition retries next run", async () => {
+    const sent: string[] = [];
+
+    await expect(new CompositeNotifier([failing(sent, "sns"), failing(sent, "telegram")]).send(note)).rejects.toThrow();
+    expect(sent).toEqual(["sns", "telegram"]);
   });
 });
 

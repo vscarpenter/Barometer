@@ -15,6 +15,12 @@ export class MemoryStore implements Store {
     }
   }
 
+  async readJsonStrict<T>(key: string, schema: ZodType<T>): Promise<T | null> {
+    const raw = this.data.get(key);
+    if (raw === undefined) return null;
+    return schema.parse(JSON.parse(raw));
+  }
+
   async writeJson(key: string, value: unknown, _cacheControl: string): Promise<void> {
     this.data.set(key, JSON.stringify(value));
   }
