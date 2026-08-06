@@ -4,8 +4,8 @@ import { el } from "./dom.js";
 import { statusLabel, makeStatusIcon } from "./status.js";
 import { renderUptimeBar } from "./uptimeBar.js";
 import { renderUptimeWindows } from "./uptimeWindows.js";
-import { incidentTitle, incidentTag } from "./incident.js";
-import { secondsAgo, formatAgo } from "../poll.js";
+import { incidentTitle, incidentTag, impactLabel, incidentStatusPhrase } from "./incident.js";
+import { secondsAgo, formatAgo, formatDateShort } from "../poll.js";
 
 /** Everything the drill-down needs, gathered from the live pollers at open time. */
 export interface ProviderDialogData {
@@ -16,9 +16,15 @@ export interface ProviderDialogData {
   scope?: ReadingScope;
 }
 
-function startedAgo(startedAt: string, now: number): string {
+const TWO_DAYS_S = 48 * 3600;
+
+/** "started 1h 30m ago" while fresh; "ongoing since Jan 9" past two days —
+ *  never a runaway hour count like "3781h 59m ago". */
+function startedText(startedAt: string, now: number): string {
   const secs = secondsAgo(startedAt, now);
-  return Number.isFinite(secs) && secs >= 0 ? `started ${formatAgo(secs)} ago` : "start time unknown";
+  if (!Number.isFinite(secs)) return "start time unknown";
+  if (secs < TWO_DAYS_S) return `started ${formatAgo(secs)} ago`;
+  return `ongoing since ${formatDateShort(startedAt, now)}`;
 }
 
 // The vendor phrase for a non-operational status arriving with no posted
@@ -97,7 +103,7 @@ export function renderProviderDialog(data: ProviderDialogData): HTMLDialogElemen
     const head = el("div", "dlg-incident__head");
     head.append(impactDot(inc.impact), incidentTitle(inc.title, inc.url));
     const meta = el("p", "dlg-incident__meta");
-    meta.textContent = `${inc.impact} · ${inc.status} · ${startedAgo(inc.startedAt, now)}`;
+    meta.textContent = `${impactLabel(inc.impact)} · ${incidentStatusPhrase(inc.status)} · ${startedText(inc.startedAt, now)}`;
     row.append(head, meta);
     const tag = incidentTag(inc, counted, scope, true);
     if (tag) row.appendChild(tag);

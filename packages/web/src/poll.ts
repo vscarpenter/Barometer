@@ -16,6 +16,21 @@ export function isStale(generatedAt: string, nowMs: number, thresholdMin = 15): 
   return secondsAgo(generatedAt, nowMs) > thresholdMin * 60;
 }
 
+/**
+ * Short Central-time date for durations too long to say in hours: "Jun 27",
+ * or "Dec 30, 2025" when the year differs from now's. Unparseable input falls
+ * back to the raw string (fail safe, same convention as formatBuildTime).
+ */
+export function formatDateShort(iso: string, nowMs: number): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const yearOf = (d: Date): string =>
+    new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone: "America/Chicago" }).format(d);
+  const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", timeZone: "America/Chicago" };
+  if (yearOf(date) !== yearOf(new Date(nowMs))) options.year = "numeric";
+  return new Intl.DateTimeFormat("en-US", options).format(date);
+}
+
 /** Compact human duration: "12s", "4m", "1h 5m". Non-finite (bad timestamp) -> "unknown". */
 export function formatAgo(seconds: number): string {
   if (!Number.isFinite(seconds)) return "unknown";

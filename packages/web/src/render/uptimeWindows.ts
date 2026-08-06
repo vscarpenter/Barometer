@@ -1,5 +1,15 @@
-import type { UptimeWindows } from "@barometer/types";
+import type { ReadingScope, UptimeWindows } from "@barometer/types";
 import { el } from "./dom.js";
+
+/**
+ * The engine measures uptime against the US/top-level status only, so in the
+ * Global view a tile can show a global outage beside untouched US uptime.
+ * One visible sentence keeps that juxtaposition honest; null in the US view
+ * where figures and statuses already share a scope.
+ */
+export function scopeUptimeNote(scope: ReadingScope): string | null {
+  return scope === "global" ? "Uptime figures measure the US reading." : null;
+}
 
 /**
  * Round to 2 decimals, but never let a sub-100 score round UP to a misleading

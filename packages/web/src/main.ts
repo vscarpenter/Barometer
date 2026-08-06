@@ -27,7 +27,7 @@ import { renderCard } from "./render/card.js";
 import { createBannerRegion, updateBannerRegion } from "./render/banner.js";
 import { createProblemsFilter } from "./render/filter.js";
 import { createViewControls } from "./render/viewControls.js";
-import { pendingWindowLabels } from "./render/uptimeWindows.js";
+import { pendingWindowLabels, scopeUptimeNote } from "./render/uptimeWindows.js";
 import { sortProvidersBySeverity, offenders } from "./render/order.js";
 import { needleAngleFor } from "./render/dial.js";
 import { openProviderDialog, resolvedFor } from "./render/dialog.js";
@@ -65,6 +65,10 @@ const gridSlot = el("div", "grid");
 // to show. Built once, hidden until the data says some are still pending.
 const historyNote = el("p", "history-note");
 historyNote.hidden = true;
+// Scope honesty note: shown only in the Global view, where a tile's US-measured
+// uptime can sit beside a global status (see scopeUptimeNote for the why).
+const scopeNote = el("p", "history-note scope-note");
+scopeNote.hidden = true;
 const updatedText = el("span", "");
 const statusDot = el("span", "masthead__dot");
 statusDot.setAttribute("aria-hidden", "true");
@@ -101,6 +105,7 @@ app.append(
   filter.element,
   gridSlot,
   historyNote,
+  scopeNote,
   buildFooter("home"),
 );
 
@@ -130,6 +135,7 @@ function render(): void {
     filter.update(0, false);
     viewControls.update([], prefs);
     historyNote.hidden = true;
+    scopeNote.hidden = true;
     readingSlot.replaceChildren(
       stateMessage(failed ? "Couldn't reach the barometer. Retrying…" : "Reading the barometer…"),
     );
@@ -162,6 +168,9 @@ function render(): void {
     const pending = pendingWindowLabels(summary.providers.map((p) => p.uptime));
     historyNote.hidden = pending.length === 0;
     if (pending.length) historyNote.textContent = historyNoteText(pending);
+    const scopeText = scopeUptimeNote(prefs.scope);
+    scopeNote.hidden = scopeText === null;
+    if (scopeText) scopeNote.textContent = scopeText;
     updateAgo();
   } catch (err) {
     console.error("Barometer: render failed", err);
@@ -171,6 +180,7 @@ function render(): void {
     filter.update(0, false);
     viewControls.update([], prefs);
     historyNote.hidden = true;
+    scopeNote.hidden = true;
     readingSlot.replaceChildren(stateMessage("Something went wrong rendering the dashboard."));
   }
 }

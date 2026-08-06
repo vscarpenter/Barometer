@@ -1,5 +1,26 @@
 import { describe, it, expect } from "vitest";
-import { incidentTitle, incidentTag, regionTag } from "../src/render/incident.js";
+import { incidentTitle, incidentTag, regionTag, impactLabel, incidentStatusPhrase } from "../src/render/incident.js";
+
+describe("impactLabel", () => {
+  it("maps the impact enum to plain phrases", () => {
+    expect(impactLabel("none")).toBe("No stated impact");
+    expect(impactLabel("minor")).toBe("Minor impact");
+    expect(impactLabel("major")).toBe("Major impact");
+    expect(impactLabel("critical")).toBe("Critical impact");
+  });
+});
+
+describe("incidentStatusPhrase", () => {
+  it("maps known vendor lifecycle labels to plain phrases", () => {
+    expect(incidentStatusPhrase("investigating")).toBe("investigating");
+    expect(incidentStatusPhrase("identified")).toBe("cause identified");
+    expect(incidentStatusPhrase("monitoring")).toBe("monitoring the fix");
+    expect(incidentStatusPhrase("resolved")).toBe("resolved");
+  });
+  it("passes unknown labels through untouched (feeds are free-form)", () => {
+    expect(incidentStatusPhrase("weird_state")).toBe("weird_state");
+  });
+});
 
 describe("incidentTitle", () => {
   it("links an http(s) url in a new tab", () => {

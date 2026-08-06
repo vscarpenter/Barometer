@@ -24,6 +24,33 @@ export function incidentTitle(title: string, url: string): HTMLElement {
   return span;
 }
 
+// Plain-language phrases for the vendor vocabulary that reaches the dialog
+// meta line — raw enums ("major · monitoring") read as internals leaking.
+const IMPACT_LABELS: Record<Incident["impact"], string> = {
+  none: "No stated impact",
+  minor: "Minor impact",
+  major: "Major impact",
+  critical: "Critical impact",
+};
+
+export function impactLabel(impact: Incident["impact"]): string {
+  return IMPACT_LABELS[impact] ?? impact;
+}
+
+// Vendor lifecycle labels are free-form strings; map the common Statuspage
+// vocabulary and pass anything else through untouched.
+const STATUS_PHRASES: Record<string, string> = {
+  investigating: "investigating",
+  identified: "cause identified",
+  monitoring: "monitoring the fix",
+  resolved: "resolved",
+  postmortem: "postmortem posted",
+};
+
+export function incidentStatusPhrase(status: string): string {
+  return STATUS_PHRASES[status] ?? status;
+}
+
 /**
  * Context tag for incidents that carry region/relevance metadata. In
  * interactive contexts (the dialog) it is a disclosure button whose panel

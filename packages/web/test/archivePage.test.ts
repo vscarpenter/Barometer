@@ -39,6 +39,14 @@ describe("createArchivePage", () => {
     expect(page.element.querySelector(".archive__state")?.getAttribute("role")).toBe("status");
   });
 
+  it("labels relevance in plain language, never the bare internal 'core'", () => {
+    const page = createArchivePage();
+    page.update(archive, false);
+    expect(page.element.textContent).toContain("counted in reading");
+    expect(page.element.textContent).toContain("limited scope — not counted");
+    expect(page.element.textContent).not.toMatch(/\bcore\b/);
+  });
+
   it("renders active and resolved incidents", () => {
     const page = createArchivePage();
     page.update(archive, false);

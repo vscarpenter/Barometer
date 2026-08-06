@@ -413,6 +413,10 @@ a {
   color: var(--text-faint);
   font-size: 0.75rem;
 }
+/* When both notes show, the scope note tucks under without doubling the gap. */
+.scope-note {
+  margin-block-start: var(--space-2);
+}
 
 /* ── Provider grid ──────────────────────────────────────────── */
 .grid {

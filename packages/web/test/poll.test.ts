@@ -1,8 +1,20 @@
 import { describe, it, expect, vi } from "vitest";
 import { z } from "zod";
-import { secondsAgo, isStale, formatAgo, createPoller } from "../src/poll.js";
+import { secondsAgo, isStale, formatAgo, formatDateShort, createPoller } from "../src/poll.js";
 
 const NOW = Date.parse("2026-06-25T12:00:00.000Z");
+
+describe("formatDateShort", () => {
+  it("renders a same-year date as month + day in Central time", () => {
+    expect(formatDateShort("2026-06-27T18:00:00Z", NOW)).toBe("Jun 27");
+  });
+  it("appends the year when it differs from the current year", () => {
+    expect(formatDateShort("2025-12-30T18:00:00Z", NOW)).toBe("Dec 30, 2025");
+  });
+  it("falls back to the raw string when unparseable (fail safe)", () => {
+    expect(formatDateShort("garbage", NOW)).toBe("garbage");
+  });
+});
 
 describe("secondsAgo", () => {
   it("returns whole seconds since the timestamp", () => {

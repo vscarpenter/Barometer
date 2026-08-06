@@ -5,7 +5,15 @@ import {
   formatUptime,
   renderUptimeWindows,
   pendingWindowLabels,
+  scopeUptimeNote,
 } from "../src/render/uptimeWindows.js";
+
+describe("scopeUptimeNote", () => {
+  it("explains US-measured uptime only in the global view", () => {
+    expect(scopeUptimeNote("global")).toMatch(/US reading/);
+    expect(scopeUptimeNote("us")).toBeNull();
+  });
+});
 
 describe("safePct", () => {
   it("never rounds a sub-100 score up to a false 100%", () => {

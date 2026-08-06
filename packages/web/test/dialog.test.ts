@@ -115,6 +115,23 @@ describe("renderProviderDialog", () => {
     expect(closeSpy).toHaveBeenCalled(); // target === dialog → backdrop
   });
 
+  it("writes the incident meta in plain language", () => {
+    const d = renderProviderDialog({ provider, rollups, resolvedIncidents: [], now: NOW });
+    expect(d.textContent).toContain("Major impact · investigating · started 1h 30m ago");
+  });
+
+  it("shows a date instead of a runaway hour count for long-running incidents", () => {
+    const chronic: SummaryProvider = {
+      ...provider,
+      activeIncidents: [
+        { id: "old", title: "Chronic degradation", impact: "minor", status: "monitoring", startedAt: "2026-01-10T00:00:00.000Z", url: "https://x/old" },
+      ],
+    };
+    const d = renderProviderDialog({ provider: chronic, rollups, resolvedIncidents: [], now: NOW });
+    expect(d.textContent).toContain("Minor impact · monitoring the fix · ongoing since Jan 9");
+    expect(d.textContent).not.toMatch(/\d{3,}h/); // never "3781h 59m ago"
+  });
+
   it("explains a degraded reading that has no posted incident", () => {
     const silent: SummaryProvider = { ...provider, status: "degraded", activeIncidents: [] };
     const d = renderProviderDialog({ provider: silent, rollups, resolvedIncidents: [], now: NOW });

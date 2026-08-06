@@ -64,7 +64,7 @@ function row(record: IncidentRecord): HTMLElement {
   const bits = [
     record.providerName,
     record.impact,
-    record.relevance === "limited" ? "limited scope" : "core",
+    record.relevance === "limited" ? "limited scope — not counted" : "counted in reading",
     `first seen ${formatDate(record.firstSeen)}`,
     record.resolvedAt ? `resolved ${formatDate(record.resolvedAt)}` : "ongoing",
   ];
