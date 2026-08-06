@@ -796,6 +796,21 @@ a {
 .dlg__uptime {
   margin-block-start: var(--space-4);
 }
+/* One honest line when the incident list can't explain the status. */
+.dlg__note {
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+/* The availability rule, quietly attached to the figures it produces. */
+.dlg__uptime-note {
+  margin: var(--space-2) 0 0;
+  color: var(--text-faint);
+  font-size: 0.72rem;
+}
+.dlg__uptime-note a {
+  color: inherit;
+}
 
 /* ── About page ─────────────────────────────────────────────── */
 .about {

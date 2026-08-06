@@ -72,7 +72,8 @@ describe("renderProviderDialog", () => {
       activeIncidents: [{ ...provider.activeIncidents[0]!, url: "javascript:alert(1)" }],
     };
     const d = renderProviderDialog({ provider: hostile, rollups: null, resolvedIncidents: [], now: NOW });
-    expect(d.querySelector("a")).toBeNull();
+    // No incident anchor may exist (the static "How readings work" link is fine).
+    expect(d.querySelector(".dlg-incident a")).toBeNull();
     expect(d.textContent).toContain("Elevated 5xx");
   });
 
@@ -112,6 +113,34 @@ describe("renderProviderDialog", () => {
     expect(closeSpy).not.toHaveBeenCalled(); // target is the body, not the backdrop
     d.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(closeSpy).toHaveBeenCalled(); // target === dialog → backdrop
+  });
+
+  it("explains a degraded reading that has no posted incident", () => {
+    const silent: SummaryProvider = { ...provider, status: "degraded", activeIncidents: [] };
+    const d = renderProviderDialog({ provider: silent, rollups, resolvedIncidents: [], now: NOW });
+    expect(d.querySelector(".dlg__note")?.textContent).toContain("without a posted incident");
+    expect(d.querySelector(".dlg__note")?.textContent).toContain("GitHub");
+  });
+
+  it("explains an unknown reading as an unreadable feed, not a guess", () => {
+    const unread: SummaryProvider = { ...provider, status: "unknown", activeIncidents: [] };
+    const d = renderProviderDialog({ provider: unread, rollups, resolvedIncidents: [], now: NOW });
+    expect(d.querySelector(".dlg__note")?.textContent).toMatch(/couldn't read/i);
+  });
+
+  it("shows no coherence note when operational or when incidents already explain the status", () => {
+    const fine: SummaryProvider = { ...provider, status: "operational", activeIncidents: [] };
+    expect(renderProviderDialog({ provider: fine, rollups, resolvedIncidents: [], now: NOW }).querySelector(".dlg__note")).toBeNull();
+    const explained: SummaryProvider = { ...provider, status: "partial_outage" };
+    expect(renderProviderDialog({ provider: explained, rollups, resolvedIncidents: [], now: NOW }).querySelector(".dlg__note")).toBeNull();
+  });
+
+  it("annotates uptime with the availability rule and links the About page", () => {
+    const d = renderProviderDialog({ provider, rollups, resolvedIncidents: [], now: NOW });
+    const note = d.querySelector(".dlg__uptime-note");
+    expect(note?.textContent).toMatch(/degraded time counts as down/i);
+    expect(note?.textContent).toMatch(/US reading/);
+    expect(note?.querySelector("a")?.getAttribute("href")).toBe("/about.html");
   });
 
   it("reuses the shared uptime windows (no inline copy)", () => {

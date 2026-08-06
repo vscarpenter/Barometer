@@ -1,4 +1,4 @@
-import type { SummaryProvider, RollupsFile, IncidentRecord, ReadingScope } from "@barometer/types";
+import type { SummaryProvider, RollupsFile, IncidentRecord, ReadingScope, ProviderStatus } from "@barometer/types";
 import { incidentCountsForScope } from "@barometer/types";
 import { el } from "./dom.js";
 import { statusLabel, makeStatusIcon } from "./status.js";
@@ -19,6 +19,29 @@ export interface ProviderDialogData {
 function startedAgo(startedAt: string, now: number): string {
   const secs = secondsAgo(startedAt, now);
   return Number.isFinite(secs) && secs >= 0 ? `started ${formatAgo(secs)} ago` : "start time unknown";
+}
+
+// The vendor phrase for a non-operational status arriving with no posted
+// incident (component-level flags without an incident entry) — the state that
+// otherwise reads as a contradiction ("Degraded" + "No active incidents").
+const FEED_GAP_PHRASE: Partial<Record<ProviderStatus, string>> = {
+  degraded: "degraded components",
+  partial_outage: "a partial outage",
+  major_outage: "a major outage",
+};
+
+/** One honest line for a status the incident list can't explain, or null. */
+function coherenceNote(provider: SummaryProvider): HTMLElement | null {
+  if (provider.status === "unknown") {
+    const p = el("p", "dlg__note");
+    p.textContent = `We couldn't read ${provider.displayName}'s status feed, so the reading counts it as unknown — never guessed.`;
+    return p;
+  }
+  const phrase = FEED_GAP_PHRASE[provider.status];
+  if (!phrase) return null;
+  const p = el("p", "dlg__note");
+  p.textContent = `${provider.displayName}'s status feed reports ${phrase} without a posted incident.`;
+  return p;
 }
 
 function impactDot(impact: string): HTMLElement {
@@ -64,6 +87,10 @@ export function renderProviderDialog(data: ProviderDialogData): HTMLDialogElemen
   const incHeading = el("h3", "dlg__h3");
   incHeading.textContent = active.length ? "Active incidents" : "No active incidents";
   incSection.appendChild(incHeading);
+  if (active.length === 0) {
+    const note = coherenceNote(provider);
+    if (note) incSection.appendChild(note);
+  }
   for (const inc of active) {
     const counted = incidentCountsForScope(inc, scope);
     const row = el("div", counted ? "dlg-incident" : "dlg-incident dlg-incident--muted");
@@ -87,8 +114,19 @@ export function renderProviderDialog(data: ProviderDialogData): HTMLDialogElemen
     body.appendChild(upSection);
   }
 
-  // Uptime windows (shared with the card tiles).
+  // Uptime windows (shared with the card tiles), annotated with the rule that
+  // produces them so a low figure never stands unexplained (a chronically
+  // degraded provider legitimately reads 0% here).
   body.appendChild(renderUptimeWindows(provider.uptime, "dlg__uptime"));
+  const ruleNote = el("p", "dlg__uptime-note");
+  ruleNote.appendChild(
+    document.createTextNode("Uptime is measured against the US reading; degraded time counts as down. "),
+  );
+  const how = el("a");
+  how.href = "/about.html";
+  how.textContent = "How readings work";
+  ruleNote.appendChild(how);
+  body.appendChild(ruleNote);
 
   // Recent resolved incidents from the archive.
   if (data.resolvedIncidents.length > 0) {
