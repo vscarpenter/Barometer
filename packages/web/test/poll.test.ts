@@ -4,6 +4,14 @@ import { secondsAgo, isStale, formatAgo, formatDateShort, createPoller } from ".
 
 const NOW = Date.parse("2026-06-25T12:00:00.000Z");
 
+describe("formatAgo day tier", () => {
+  it("rolls hours into days past 48h instead of a runaway hour count", () => {
+    expect(formatAgo(983 * 3600 + 56 * 60)).toBe("40d 23h");
+    expect(formatAgo(48 * 3600)).toBe("2d 0h");
+    expect(formatAgo(47 * 3600 + 30 * 60)).toBe("47h 30m");
+  });
+});
+
 describe("formatDateShort", () => {
   it("renders a same-year date as month + day in Central time", () => {
     expect(formatDateShort("2026-06-27T18:00:00Z", NOW)).toBe("Jun 27");

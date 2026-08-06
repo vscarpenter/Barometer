@@ -67,6 +67,30 @@ describe("barographSummary", () => {
   it("says so when there is no history", () => {
     expect(barographSummary([])).toBe("No history yet.");
   });
+  it("names a single-sample episode with one time, not a same-time range", () => {
+    const blip: RecentFile = {
+      samples: [
+        { t: "2026-06-25T10:00:00.000Z", s: { aws: "operational" } },
+        { t: "2026-06-25T10:05:00.000Z", s: { aws: "major_outage" } },
+        { t: "2026-06-25T10:10:00.000Z", s: { aws: "operational" } },
+      ],
+    };
+    const text = barographSummary(barographPoints(blip, null));
+    expect(text).toContain("Stormy 5:05 AM");
+    expect(text).not.toContain("5:05 AM–5:05 AM");
+  });
+  it("condenses flapping data into a rough-spells line instead of a list", () => {
+    const flappy: RecentFile = {
+      samples: Array.from({ length: 12 }, (_, i) => ({
+        t: `2026-06-25T10:${String(i * 5).padStart(2, "0")}:00.000Z`,
+        s: { aws: (i % 2 ? "degraded" : "operational") as "degraded" | "operational" },
+      })),
+    };
+    const text = barographSummary(barographPoints(flappy, null));
+    expect(text).toMatch(/^6 rough spells/);
+    expect(text).toContain("worst Changeable at");
+    expect(text).not.toContain("+");
+  });
 });
 
 describe("createBarograph", () => {

@@ -31,14 +31,16 @@ export function formatDateShort(iso: string, nowMs: number): string {
   return new Intl.DateTimeFormat("en-US", options).format(date);
 }
 
-/** Compact human duration: "12s", "4m", "1h 5m". Non-finite (bad timestamp) -> "unknown". */
+/** Compact human duration: "12s", "4m", "1h 5m", "40d 23h" past 48 hours —
+ *  never a runaway hour count. Non-finite (bad timestamp) -> "unknown". */
 export function formatAgo(seconds: number): string {
   if (!Number.isFinite(seconds)) return "unknown";
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
-  return `${hours}h ${minutes % 60}m`;
+  if (hours < 48) return `${hours}h ${minutes % 60}m`;
+  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
 
 export interface Poller {

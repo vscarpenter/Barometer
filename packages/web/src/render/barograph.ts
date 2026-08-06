@@ -93,17 +93,27 @@ function spanHours(points: BarographPoint[]): number {
   return Math.max(1, Math.round((last - first) / 3_600_000));
 }
 
-/** The resting caption: all-clear, or the trouble episodes named with times. */
+/** "5:05 AM" for a single-sample blip; "5:05 AM–5:30 AM" for a real spell. */
+function clockRange(run: Episode): string {
+  return run.samples === 1 ? clockShort(run.from) : `${clockShort(run.from)}–${clockShort(run.to)}`;
+}
+
+/**
+ * The resting caption: all-clear, the trouble episodes named with times, or —
+ * when statuses flap into more episodes than a caption can hold — one calm
+ * condensed line anchored on the worst spell.
+ */
 export function barographSummary(points: BarographPoint[]): string {
   if (points.length === 0) return "No history yet.";
   const span = `the last ${spanHours(points)}h`;
   const trouble = episodes(points).filter((run) => run.status !== "operational");
   if (trouble.length === 0) return `Fair for ${span}.`;
-  const shown = trouble
-    .slice(0, MAX_EPISODES)
-    .map((run) => `${WEATHER_WORD[run.status]} ${clockShort(run.from)}–${clockShort(run.to)}`);
-  const extra = trouble.length - shown.length;
-  return `Over ${span}: ${shown.join(", ")}${extra > 0 ? `, +${extra} more` : ""} — otherwise Fair.`;
+  if (trouble.length > MAX_EPISODES) {
+    const worst = trouble.reduce((a, b) => (severityRank(b.status) < severityRank(a.status) ? b : a));
+    return `${trouble.length} rough spells over ${span} — worst ${WEATHER_WORD[worst.status]} at ${clockShort(worst.from)}.`;
+  }
+  const shown = trouble.map((run) => `${WEATHER_WORD[run.status]} ${clockRange(run)}`);
+  return `Over ${span}: ${shown.join(", ")} — otherwise Fair.`;
 }
 
 export interface Barograph {

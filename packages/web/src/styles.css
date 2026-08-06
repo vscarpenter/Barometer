@@ -126,7 +126,8 @@ a {
 /* ── Reading band (the Almanac headline) ────────────────────── */
 .reading {
   position: relative;
-  overflow: hidden;
+  /* No overflow:hidden — it would clip the scope chip's toggletip panel; the
+     glow clips itself with border-radius: inherit instead. */
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -139,6 +140,7 @@ a {
   content: "";
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   pointer-events: none;
   background: radial-gradient(125% 130% at 11% -25%, color-mix(in oklab, var(--c) 13%, transparent), transparent 56%);
 }
