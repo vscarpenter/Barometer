@@ -8,7 +8,7 @@ import { el } from "./dom.js";
  * where figures and statuses already share a scope.
  */
 export function scopeUptimeNote(scope: ReadingScope): string | null {
-  return scope === "global" ? "Uptime figures measure the US reading." : null;
+  return scope === "global" ? "Uptime figures and the history strip measure the US reading." : null;
 }
 
 /**

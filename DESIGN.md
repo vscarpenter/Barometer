@@ -225,6 +225,11 @@ None. Barometer is read-only; it has no forms. The only interactive controls are
 ### Uptime bar (90-day)
 - **Style:** A flat row of flex cells, 2px gap, each `30px` tall with a 2px radius, colored per day's status. A signature data-viz strip, not a card.
 
+### Barograph (signature)
+- **Character:** The trace of where the needle has been — a real barograph's job. 48 hours of the overall reading, one bar per 5-minute sample, tucked directly under the reading band.
+- **Style:** A 44px scrubbable strip on a `border-soft` hairline, bars in the sparkline's shared severity-height encoding (calm baseline, storms spike), status hues per bar. Below it, a micro-label row: start clock time · resting episode summary ("Over the last 47h: Unsettled 2:10–3:25 — otherwise Fair.") · "Now" (or the real last-sample time when the feed is stale).
+- **Behavior:** `role="slider"` with arrow/Home/End/PageUp-Down scrubbing; `aria-valuetext` and the visible readout carry the clock time, weather word, and offenders ("Tue 3:40 AM — Unsettled · GitHub partial outage"). Pointer hover scrubs; leaving returns the readout to the episode summary. A brand-tinted cursor marks the position. Measures the US reading and says so.
+
 ### Navigation
 - **Style:** Minimal. A masthead wordmark with the barometer mark and a live status dot; the About page uses a single text back-link ("← Dashboard"). No nav bar, no menu.
 

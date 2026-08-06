@@ -23,6 +23,7 @@ import {
 import { createPoller, isStale, secondsAgo, formatAgo } from "./poll.js";
 import { el, svgEl } from "./render/dom.js";
 import { createHeadline } from "./render/headline.js";
+import { createBarograph } from "./render/barograph.js";
 import { renderCard } from "./render/card.js";
 import { createBannerRegion, updateBannerRegion } from "./render/banner.js";
 import { createProblemsFilter } from "./render/filter.js";
@@ -97,10 +98,14 @@ const viewControls = createViewControls({
   },
 });
 
+// The barograph — the trace of where the needle has been (48h of readings).
+const barograph = createBarograph();
+
 app.append(
   buildMasthead(statusDot, updatedText),
   bannerSlot,
   readingSlot,
+  barograph.element,
   viewControls.element,
   filter.element,
   gridSlot,
@@ -136,6 +141,7 @@ function render(): void {
     viewControls.update([], prefs);
     historyNote.hidden = true;
     scopeNote.hidden = true;
+    barograph.update(null, {}, null, Date.now());
     readingSlot.replaceChildren(
       stateMessage(failed ? "Couldn't reach the barometer. Retrying…" : "Reading the barometer…"),
     );
@@ -153,6 +159,8 @@ function render(): void {
     updateBannerRegion(bannerSlot, summary.generatedAt, nowMs, isStale(summary.generatedAt, nowMs));
     headline.update(overall, offenders(providers), prefs.scope);
     if (headline.element.parentNode !== readingSlot) readingSlot.replaceChildren(headline.element);
+    const providerNames = Object.fromEntries(summary.providers.map((p) => [p.id, p.displayName]));
+    barograph.update(recent, providerNames, prefs.stackMode === "stack" ? prefs.stack : null, nowMs);
     viewControls.update(scopedProviders, prefs);
     const all = sortProvidersBySeverity(providers);
     const problems = offenders(providers); // the down set the headline names
@@ -181,6 +189,7 @@ function render(): void {
     viewControls.update([], prefs);
     historyNote.hidden = true;
     scopeNote.hidden = true;
+    barograph.update(null, {}, null, Date.now());
     readingSlot.replaceChildren(stateMessage("Something went wrong rendering the dashboard."));
   }
 }

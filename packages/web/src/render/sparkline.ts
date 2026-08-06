@@ -2,8 +2,9 @@ import type { ProviderStatus } from "@barometer/types";
 import { svgEl } from "./dom.js";
 
 // Bar height encodes severity (a calm baseline that "spikes" during outages —
-// the barometric-pressure metaphor); color encodes status.
-const HEIGHT: Record<ProviderStatus, number> = {
+// the barometric-pressure metaphor); color encodes status. Shared with the
+// barograph so per-provider and overall history speak one visual language.
+export const SPARK_HEIGHT: Record<ProviderStatus, number> = {
   operational: 0.2,
   maintenance: 0.36,
   unknown: 0.3,
@@ -28,7 +29,7 @@ export function renderSparkline(statuses: ProviderStatus[]): SVGElement {
   svg.appendChild(title);
 
   statuses.forEach((status, i) => {
-    const h = HEIGHT[status];
+    const h = SPARK_HEIGHT[status];
     const rect = svgEl("rect");
     rect.setAttribute("x", String(i + 0.2));
     rect.setAttribute("width", "0.6");
