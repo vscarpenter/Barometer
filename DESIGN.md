@@ -230,6 +230,11 @@ None. Barometer is read-only; it has no forms. The only interactive controls are
 - **Style:** A 44px scrubbable strip on a `border-soft` hairline, bars in the sparkline's shared severity-height encoding (calm baseline, storms spike), status hues per bar. Below it, a micro-label row: start clock time · resting episode summary ("Over the last 47h: Unsettled 2:10–3:25 — otherwise Fair.") · "Now" (or the real last-sample time when the feed is stale).
 - **Behavior:** `role="slider"` with arrow/Home/End/PageUp-Down scrubbing; `aria-valuetext` and the visible readout carry the clock time, weather word, and offenders ("Tue 3:40 AM — Unsettled · GitHub partial outage"). Pointer hover scrubs; leaving returns the readout to the episode summary. A brand-tinted cursor marks the position. Measures the US reading and says so.
 
+### Almanac calendar (signature, /archive.html)
+- **Character:** The archive's answer before its list — 90 days of internet weather as an actual almanac page.
+- **Style:** A money line first ("14 days since the last storm — Jul 22, GitHub at 91.2%."), then a Sunday-first week-column field of 12px day cells with month micro-labels. Fair days are quiet paper (`surface-2` on a ring inset); changeable days take the degraded hue, storms the major hue; unmeasured days are hollow. Day buckets reuse the drill-down bar's `cellStatus` thresholds (worst provider sets the day), so the calendar can never disagree with the per-provider bars.
+- **Behavior:** The line and the field's `role="img"` label carry the story; per-day detail rides on pointer titles. Hides itself without rollups.
+
 ### Navigation
 - **Style:** Minimal. A masthead wordmark with the barometer mark and a live status dot; the About page uses a single text back-link ("← Dashboard"). No nav bar, no menu.
 

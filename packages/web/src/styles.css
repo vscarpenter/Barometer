@@ -1018,6 +1018,73 @@ html[data-theme="dark"] .about__diagram--dark {
   text-align: center;
 }
 
+/* ── Almanac calendar (/archive.html) ───────────────────────── */
+.almanac {
+  margin-block-end: var(--space-6);
+}
+.almanac__title {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.almanac__line {
+  margin: 0 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+.almanac__cal {
+  /* The field can exceed narrow viewports at 13 weeks; scroll it, never the page. */
+  overflow-x: auto;
+  padding-block-end: 2px;
+}
+.almanac__months {
+  display: flex;
+  gap: 3px;
+  margin-block-end: 4px;
+}
+.almanac__month {
+  inline-size: 12px;
+  flex: none;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  white-space: nowrap; /* label overflows quietly across its month's weeks */
+}
+.almanac__weeks {
+  display: flex;
+  gap: 3px;
+}
+.almanac__week {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.almanac__day,
+.almanac__day--pad {
+  inline-size: 12px;
+  block-size: 12px;
+  flex: none;
+  border-radius: 3px;
+}
+/* Fair is quiet paper; only trouble is saturated (calm by default). */
+.almanac__day[data-weather="fair"] {
+  background: var(--surface-2);
+  box-shadow: var(--ring);
+}
+.almanac__day[data-weather="changeable"] {
+  background: var(--status-degraded);
+}
+.almanac__day[data-weather="stormy"] {
+  background: var(--status-major_outage);
+}
+.almanac__day[data-weather="nodata"] {
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--border-soft) inset;
+}
+
 /* ── Incident archive (/archive.html) ───────────────────────── */
 .archive {
   inline-size: 100%;

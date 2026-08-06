@@ -25,8 +25,9 @@ function cellsFor(rollups: RollupsFile, providerId: string, maxDays: number): Da
   });
 }
 
-/** Status color for a day's uptime (matches the availability palette). */
-function cellStatus(uptime: number | null): "nodata" | "operational" | "degraded" | "major_outage" {
+/** Status color for a day's uptime (matches the availability palette). Also
+ *  the single source of day-bucket thresholds for the archive almanac. */
+export function cellStatus(uptime: number | null): "nodata" | "operational" | "degraded" | "major_outage" {
   if (uptime === null) return "nodata";
   if (uptime >= 99.5) return "operational";
   if (uptime >= 95) return "degraded";
