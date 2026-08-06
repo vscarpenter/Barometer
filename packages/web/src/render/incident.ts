@@ -1,5 +1,6 @@
 import { el } from "./dom.js";
 import { isSafeHttpUrl } from "./url.js";
+import { createToggletip } from "./toggletip.js";
 import type { Incident, ReadingScope } from "@barometer/types";
 
 /**
@@ -23,23 +24,43 @@ export function incidentTitle(title: string, url: string): HTMLElement {
   return span;
 }
 
-/** Context tag for incidents that carry region/relevance metadata. */
-export function incidentTag(incident: Pick<Incident, "regions" | "relevance" | "relevanceReason">, counted: boolean, scope: ReadingScope): HTMLElement | null {
+/**
+ * Context tag for incidents that carry region/relevance metadata. In
+ * interactive contexts (the dialog) it is a disclosure button whose panel
+ * carries the explanation, so "not counted" is decodable by keyboard and
+ * touch. Card tiles keep the plain span + title, because the whole tile is a
+ * role=button and may not nest another interactive element.
+ */
+export function incidentTag(
+  incident: Pick<Incident, "regions" | "relevance" | "relevanceReason">,
+  counted: boolean,
+  scope: ReadingScope,
+  interactive = false,
+): HTMLElement | null {
+  let text: string;
+  let hint: string;
   if (incident.relevance === "limited") {
-    const tag = el("span", "card__regions");
-    tag.textContent = "Limited scope — not counted";
-    tag.title = incident.relevanceReason ?? "This incident is visible but does not affect the public reading.";
-    return tag;
+    text = "Limited scope — not counted";
+    hint = incident.relevanceReason ?? "This incident is visible but does not affect the public reading.";
+  } else {
+    const regions = incident.regions;
+    if (!regions || regions.length === 0) return null;
+    text = counted || scope === "global" ? regions.join(", ") : `${regions.join(", ")} — outside US, not counted`;
+    // Inline hint: the "not counted" wording is cryptic without the region rule.
+    hint = counted || scope === "global"
+      ? "Regions reported affected by this incident."
+      : "Outside the US region this reading tracks, so it doesn't change the overall reading.";
   }
 
-  const regions = incident.regions;
-  if (!regions || regions.length === 0) return null;
+  if (interactive) {
+    const tip = createToggletip("card__regions tip__trigger--tag");
+    tip.trigger.textContent = text;
+    tip.panel.textContent = hint;
+    return tip.element;
+  }
   const tag = el("span", "card__regions");
-  tag.textContent = counted || scope === "global" ? regions.join(", ") : `${regions.join(", ")} — outside US, not counted`;
-  // Inline hint: the "not counted" wording is cryptic without the region rule.
-  tag.title = counted || scope === "global"
-    ? "Regions reported affected by this incident."
-    : "Outside the US region this reading tracks, so it doesn't change the overall reading.";
+  tag.textContent = text;
+  tag.title = hint;
   return tag;
 }
 

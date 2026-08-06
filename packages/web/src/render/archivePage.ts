@@ -122,6 +122,9 @@ export function createArchivePage(): ArchivePage {
 
   const list = el("div", "archive__list");
   const state = el("p", "archive__state");
+  // Persistent status region from build time (same pattern as the stale banner):
+  // filter/search result counts are announced in place, never silently swapped.
+  state.setAttribute("role", "status");
 
   root.append(nav, header, toolbar, state, list);
 

@@ -2,6 +2,7 @@ import type { OverallReading, ReadingScope, SummaryProvider } from "@barometer/t
 import { el } from "./dom.js";
 import { statusLabel, makeStatusIcon } from "./status.js";
 import { renderDial, updateDial } from "./dial.js";
+import { createToggletip } from "./toggletip.js";
 
 const MAX_OFFENDERS = 3;
 
@@ -46,14 +47,16 @@ export function createHeadline(): HeadlineComponent {
   weather.title = "The overall reading on a barometer scale: Stormy, Unsettled, Changeable, Fair (worst to best).";
   // US-scope tag on the verdict: the reading only counts US-relevant incidents.
   // A neutral context chip — never tinted by --c — so it stays calm and never
-  // competes with the live status color. Static (status-independent); the full
-  // rule lives on the About page, surfaced here via the same title-hint convention.
-  const scope = el("span", "reading__scope");
+  // competes with the live status color. It is a real disclosure button (a
+  // toggletip) so the rule is reachable by keyboard, touch, and screen reader,
+  // not just by mouse hover; the title stays as a redundant hover hint.
+  const scopeTip = createToggletip("reading__scope");
+  const scope = scopeTip.trigger;
   scope.textContent = "US scope";
   scope.title =
     "This reading is scoped to the US: only incidents affecting the United States count toward it. " +
     "A provider's purely non-US incident stays visible on its tile but never moves the overall reading.";
-  top.append(icon, weather, scope);
+  top.append(icon, weather, scopeTip.element);
   const sub = el("p", "reading__sub");
   text.append(top, sub);
 
@@ -89,6 +92,7 @@ export function createHeadline(): HeadlineComponent {
         ? "This reading counts core incidents from every reported region."
         : "This reading is scoped to the US: only incidents affecting the United States count toward it. " +
           "A provider's purely non-US incident stays visible on its tile but never moves the overall reading.";
+    scopeTip.panel.replaceChildren(...scopeExplanation(readingScope));
 
     const count = el("span", "reading__count");
     count.textContent = `${overall.providersOperational} of ${overall.providersTotal}`;
@@ -113,6 +117,25 @@ export function createHeadline(): HeadlineComponent {
   }
 
   return { element: section, update };
+}
+
+/** The toggletip body: the scale in one sentence, the scope rule, and the manual. */
+function scopeExplanation(scope: ReadingScope): HTMLElement[] {
+  const scale = el("p");
+  scale.textContent =
+    "The needle sweeps a barometer scale from Stormy (a major outage) toward Fair (every provider operational).";
+  const rule = el("p");
+  rule.textContent =
+    scope === "global"
+      ? "This reading counts core incidents from every reported region."
+      : "This reading is scoped to the US: only incidents affecting the United States count toward it. " +
+        "A provider's purely non-US incident stays visible on its tile but never moves the reading.";
+  const more = el("p");
+  const link = el("a");
+  link.href = "/about.html";
+  link.textContent = "How readings work";
+  more.appendChild(link);
+  return [scale, rule, more];
 }
 
 /** One-shot reading band — convenience for tests and any non-persistent caller. */

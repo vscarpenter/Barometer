@@ -20,6 +20,16 @@ describe("currentTheme / applyTheme", () => {
 });
 
 describe("buildThemeToggle", () => {
+  it("includes the visible label in the accessible name (WCAG 2.5.3 Label in Name)", () => {
+    document.documentElement.setAttribute("data-theme", "light");
+    const btn = buildThemeToggle();
+    expect(btn.textContent).toContain("Light");
+    expect(btn.getAttribute("aria-label")!.toLowerCase()).toContain("light theme");
+    btn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(btn.textContent).toContain("Dark");
+    expect(btn.getAttribute("aria-label")!.toLowerCase()).toContain("dark theme");
+  });
+
   it("flips and persists the theme on click and updates its label", () => {
     document.documentElement.setAttribute("data-theme", "light");
     const btn = buildThemeToggle();

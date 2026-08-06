@@ -96,6 +96,23 @@ describe("renderHeadline", () => {
     const global = renderHeadline(overall, [], "global");
     expect(global.querySelector(".reading__scope")?.textContent).toBe("Global");
   });
+  it("makes the scope chip a disclosure that explains the rule without a mouse", () => {
+    const fresh = renderHeadline(overall, [], "us");
+    const chip = fresh.querySelector<HTMLButtonElement>("button.reading__scope");
+    expect(chip).not.toBeNull();
+    expect(chip!.getAttribute("aria-expanded")).toBe("false");
+    chip!.click();
+    const panel = fresh.querySelector<HTMLElement>(".tip__panel");
+    expect(panel?.hidden).toBe(false);
+    expect(panel?.textContent).toContain("United States");
+    expect(panel?.textContent).toMatch(/stormy/i); // the scale is explained too
+    expect(panel?.querySelector("a")?.getAttribute("href")).toBe("/about.html");
+  });
+  it("explains the global scope when selected", () => {
+    const fresh = renderHeadline(overall, [], "global");
+    fresh.querySelector<HTMLButtonElement>("button.reading__scope")!.click();
+    expect(fresh.querySelector(".tip__panel")?.textContent).toMatch(/every reported region/i);
+  });
 });
 
 describe("createHeadline", () => {

@@ -99,7 +99,7 @@ export function renderProviderDialog(data: ProviderDialogData): HTMLDialogElemen
     const meta = el("p", "dlg-incident__meta");
     meta.textContent = `${inc.impact} · ${inc.status} · ${startedAgo(inc.startedAt, now)}`;
     row.append(head, meta);
-    const tag = incidentTag(inc, counted, scope);
+    const tag = incidentTag(inc, counted, scope, true);
     if (tag) row.appendChild(tag);
     incSection.appendChild(row);
   }

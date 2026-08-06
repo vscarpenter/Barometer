@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { incidentTitle, regionTag } from "../src/render/incident.js";
+import { incidentTitle, incidentTag, regionTag } from "../src/render/incident.js";
 
 describe("incidentTitle", () => {
   it("links an http(s) url in a new tab", () => {
@@ -36,5 +36,31 @@ describe("regionTag", () => {
   });
   it("labels the counted regions with a tooltip", () => {
     expect((regionTag(["us-east-1"], true)?.title.length ?? 0)).toBeGreaterThan(0);
+  });
+});
+
+describe("incidentTag interactive variant (dialog contexts)", () => {
+  const limited = { regions: undefined, relevance: "limited" as const, relevanceReason: "Only affects the FedRAMP workspace" };
+
+  it("becomes a disclosure button whose panel carries the explanation", () => {
+    const tag = incidentTag(limited, false, "us", true);
+    const trigger = tag?.querySelector("button");
+    expect(trigger?.textContent).toContain("not counted");
+    trigger!.click();
+    const panel = tag?.querySelector<HTMLElement>(".tip__panel");
+    expect(panel?.hidden).toBe(false);
+    expect(panel?.textContent).toContain("FedRAMP");
+  });
+
+  it("explains the outside-US rule for region tags", () => {
+    const tag = incidentTag({ regions: ["asia-south2"] }, false, "us", true);
+    tag?.querySelector("button")!.click();
+    expect(tag?.querySelector(".tip__panel")?.textContent?.toLowerCase()).toContain("us");
+  });
+
+  it("stays a plain span inside card tiles (no button nested in a role=button tile)", () => {
+    const tag = incidentTag(limited, false, "us");
+    expect(tag?.querySelector("button")).toBeNull();
+    expect(tag?.tagName.toLowerCase()).toBe("span");
   });
 });

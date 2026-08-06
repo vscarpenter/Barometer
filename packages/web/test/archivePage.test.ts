@@ -33,6 +33,12 @@ const archive: IncidentsFile = {
 };
 
 describe("createArchivePage", () => {
+  it("announces result-count changes to screen readers (persistent status region)", () => {
+    const page = createArchivePage();
+    // role=status from build time, so later count updates are announced in place.
+    expect(page.element.querySelector(".archive__state")?.getAttribute("role")).toBe("status");
+  });
+
   it("renders active and resolved incidents", () => {
     const page = createArchivePage();
     page.update(archive, false);

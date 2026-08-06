@@ -59,7 +59,10 @@ export function buildThemeToggle(): HTMLButtonElement {
   const label = el("span");
   const sync = (): void => {
     const t = currentTheme();
-    btn.setAttribute("aria-label", `Switch to ${t === "dark" ? "light" : "dark"} theme`);
+    const next = t === "dark" ? "light" : "dark";
+    // WCAG 2.5.3 Label in Name: the visible word ("Light"/"Dark") must appear
+    // in the accessible name, with the action appended.
+    btn.setAttribute("aria-label", `${t === "dark" ? "Dark" : "Light"} theme — switch to ${next}`);
     btn.replaceChildren(themeGlyph(t), label);
     label.textContent = t === "dark" ? "Dark" : "Light";
   };
