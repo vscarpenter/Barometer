@@ -12,12 +12,12 @@ colors:
   text: "#18212e"
   text-muted: "#586478"
   text-faint: "#8a94a6"
-  status-operational: "#15885c"
-  status-degraded: "#9a6c12"
-  status-partial_outage: "#b4551f"
-  status-major_outage: "#bf3d37"
-  status-maintenance: "#2a6fb8"
-  status-unknown: "#646f82"
+  status-operational: "#137851"
+  status-degraded: "#8b6210"
+  status-partial_outage: "#a84f1d"
+  status-major_outage: "#ba3b36"
+  status-maintenance: "#286bb1"
+  status-unknown: "#606b7d"
 typography:
   display:
     fontFamily: "Space Grotesk, ui-sans-serif, system-ui, sans-serif"
@@ -45,7 +45,7 @@ typography:
     letterSpacing: "normal"
   label:
     fontFamily: "Hanken Grotesk, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "0.625rem"
+    fontSize: "0.72rem"
     fontWeight: 600
     lineHeight: 1.2
     letterSpacing: "0.07em"
@@ -131,13 +131,13 @@ A cool, near-monochrome neutral field with barometric cyan as instrument chrome,
 - **Ember** (`#c2632c` light / `#ec8b4f` dark): The needle, and the "offenders" callout under the reading. The single warm note in an otherwise cool system. Used almost nowhere else on purpose.
 
 ### Tertiary (Status ramp)
-The functional palette. Six hues, deepened for AA on light surfaces and brightened for dark. Each is exposed to components through the live `--c` variable, never applied as a flat fill.
-- **Operational Green** (`#15885c` / `#2fbf8c`): Up. The only "good" color.
-- **Degraded Amber** (`#9a6c12` / `#e6bd4d`): Reduced but serving.
-- **Partial-Outage Rust** (`#b4551f` / `#ef8a4c`): A real partial outage.
-- **Major-Outage Red** (`#bf3d37` / `#ef716a`): The page's loudest color. Also tints the stale-data banner.
-- **Maintenance Blue** (`#2a6fb8` / `#5aa9f0`): A hold state, excluded from the reading. Visibly *not* an outage.
-- **Unknown Slate** (`#646f82` / `#8593a6`): A feed we could not read. Neutral on purpose; honesty, not a guess.
+The functional palette. Six hues, deepened for AA on light surfaces — including as pill text on their own 13% tinted fills (≥4.5:1, guarded by `packages/web/test/contrast.test.ts`) — and brightened for dark. Each is exposed to components through the live `--c` variable, never applied as a flat fill.
+- **Operational Green** (`#137851` / `#2fbf8c`): Up. The only "good" color.
+- **Degraded Amber** (`#8b6210` / `#e6bd4d`): Reduced but serving.
+- **Partial-Outage Rust** (`#a84f1d` / `#ef8a4c`): A real partial outage.
+- **Major-Outage Red** (`#ba3b36` / `#ef716a`): The page's loudest color. Also tints the stale-data banner.
+- **Maintenance Blue** (`#286bb1` / `#5aa9f0`): A hold state, excluded from the reading. Visibly *not* an outage.
+- **Unknown Slate** (`#606b7d` / `#8593a6`): A feed we could not read. Neutral on purpose; honesty, not a guess.
 
 ### Neutral
 - **Ink** (`#18212e` / `#e8eef6`): Body text and headings. AA+ on every surface.
@@ -168,13 +168,15 @@ The functional palette. Six hues, deepened for AA on light surfaces and brighten
 - **Headline** (Space Grotesk 600, `1.4rem`): The provider name in the drill-down dialog.
 - **Title** (Space Grotesk 600, `0.95rem` to `1.18rem`): The masthead wordmark and each provider tile's name.
 - **Body** (Hanken Grotesk 400, `0.9rem`–`0.95rem`, line-height 1.5): The reading sub-line and all prose. Capped at ~65ch on the About page.
-- **Label** (Hanken Grotesk 600, `0.59rem`–`0.7rem`, `+0.06em` to `+0.08em`, UPPERCASE): Tiny functional micro-labels only: the dial's Stormy/Fair scale ends, the uptime-window headers (24H / 7D / 30D / 90D), and the dialog's section kickers. Never a heading, never body.
+- **Label** (Hanken Grotesk 600, `0.7rem`–`0.72rem`, `+0.06em` to `+0.08em`, UPPERCASE): Tiny functional micro-labels only: the dial's Stormy/Fair scale ends, the uptime-window headers (24H / 7D / 30D / 90D), and the dialog's section kickers. Never a heading, never body — and never below the 0.72rem legibility floor.
 - **Data** (JetBrains Mono 500, `0.81rem`, tabular-nums): Every number that updates: uptime percentages, the version string, timestamps.
 
 ### Named Rules
 **The Tabular Rule.** Any figure that changes on poll (uptime %, provider counts, "updated Ns ago") is rendered with `font-variant-numeric: tabular-nums`, and the reused data values are monospace. Numbers must not reflow or jitter as they refresh.
 
 **The Label-Only-Uppercase Rule.** Uppercase with tracking is reserved for micro-labels of four words or fewer. Headings and section titles are sentence-case display type. Barometer does not put a tracked uppercase eyebrow above every section; uppercase is a functional label treatment, not a decorative kicker.
+
+**The Legible-Fine-Print Rule.** Functional text never renders below `0.72rem` (~11.5px), and de-emphasis always comes from the AA-tuned faint ink tier (`--text-faint`) or weight — never from `opacity`, which multiplies a passing color into a failing one. The fine print (region notes, "not counted" tags, muted incidents) is the honesty layer; it must stay readable by the people it exists for.
 
 ## 4. Elevation
 
@@ -234,6 +236,7 @@ None. Barometer is read-only; it has no forms. The only interactive controls are
 - **Do** render every polling number in JetBrains Mono with `tabular-nums` so it never jitters on refresh.
 - **Do** carry status as color **plus** a text label **plus** a distinct icon, always (WCAG: never color alone).
 - **Do** reserve uppercase tracked type for micro-labels of four words or fewer.
+- **Do** de-emphasize with `--text-faint` or weight, never `opacity`; keep functional text at or above `0.72rem`.
 - **Do** keep surfaces flat on a 1px border; let only the reading band lift by default and tiles lift on hover.
 - **Do** treat dark mode as a designed equal: brightened hues, deeper shadow alphas, set before first paint.
 

@@ -14,13 +14,15 @@
  */
 
 :root {
-  /* ── Primitive: status hues (LIGHT — deepened for AA on white/tinted) ── */
-  --hue-operational: #15885c;
-  --hue-degraded: #9a6c12;
-  --hue-partial: #b4551f;
-  --hue-major: #bf3d37;
-  --hue-maintenance: #2a6fb8;
-  --hue-unknown: #646f82;
+  /* ── Primitive: status hues (LIGHT — deepened so pill text holds WCAG AA
+     ≥4.5:1 both on white surfaces AND on its own 13% tinted fill; guarded by
+     test/contrast.test.ts) ── */
+  --hue-operational: #137851;
+  --hue-degraded: #8b6210;
+  --hue-partial: #a84f1d;
+  --hue-major: #ba3b36;
+  --hue-maintenance: #286bb1;
+  --hue-unknown: #606b7d;
   --hue-brand: #0d7a99;   /* barometric cyan (the instrument) */
   --hue-accent: #c2632c;  /* ember (the needle) */
 
