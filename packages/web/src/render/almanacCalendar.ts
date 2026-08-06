@@ -141,25 +141,27 @@ export function createAlmanac(): Almanac {
     for (let i = 0; i < utcDate(days[0]!.date).getUTCDay(); i++) {
       week.appendChild(el("span", "almanac__day--pad"));
     }
-    let previousMonth = "";
+    // Each week is labeled by its first day's month, emitted only when it
+    // differs from the previous label — so a month starting mid-week gets its
+    // label on its first full week instead of vanishing into a collision.
+    let lastLabeledMonth = "";
 
     const flushWeek = (): void => {
       if (week.childElementCount === 0) return;
       weeks.appendChild(week);
       const label = el("span", "almanac__month");
-      label.textContent = week.dataset.monthLabel ?? "";
+      const month = week.dataset.firstDate ? monthShort(week.dataset.firstDate) : "";
+      if (month && month !== lastLabeledMonth) {
+        label.textContent = month;
+        lastLabeledMonth = month;
+      }
       months.appendChild(label);
       week = el("div", "almanac__week");
     };
 
     for (const day of days) {
       if (week.childElementCount === 7) flushWeek();
-      const month = monthShort(day.date);
-      if (month !== previousMonth) {
-        // Label the week where a new month starts (including the very first).
-        week.dataset.monthLabel ??= month;
-        previousMonth = month;
-      }
+      week.dataset.firstDate ??= day.date;
       const cell = el("span", "almanac__day");
       cell.dataset.weather = day.weather;
       cell.title =

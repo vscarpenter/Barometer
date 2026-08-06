@@ -129,6 +129,21 @@ describe("createAlmanac", () => {
     expect(cells[1]?.dataset.weather).toBe("stormy");
   });
 
+  it("labels every month even when it starts mid-week", () => {
+    // Mar 29 2026 is a Sunday; Apr 1 lands mid-week inside the first column.
+    // April's label must appear on its first full week, not vanish.
+    const spanning: RollupsFile = {
+      days: Array.from({ length: 10 }, (_, i) => {
+        const date = new Date(Date.UTC(2026, 2, 29 + i)).toISOString().slice(0, 10);
+        return day(date);
+      }),
+    };
+    const almanac = createAlmanac();
+    almanac.update(spanning, NAMES);
+    const labels = [...almanac.element.querySelectorAll(".almanac__month")].map((m) => m.textContent);
+    expect(labels).toEqual(["Mar", "Apr"]);
+  });
+
   it("carries the story in visible text and an accessible summary", () => {
     const almanac = createAlmanac();
     almanac.update(rollups, NAMES);
