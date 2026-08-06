@@ -1,141 +1,53 @@
-# Compliance Fix Plan
+# Resuming From Here (2026-08-06, round 2)
 
-Date: 2026-06-26
+## Round 2 done (committed to main, NOT pushed, NOT yet deployed)
+- v1.2.0: Almanac calendar atop /archive.html (e553b03 + month-label fix) and
+  ambient presence — live tab title + canvas favicon (5894af2). 434 tests.
+- Visual pass verified: calendar field + months (incl. mid-week April fix),
+  favicon drawn correctly (needle swung, badge punched out), tab title live.
+- Deploy when ready: scripts/deploy.sh, or ask for the web-only aws sync.
 
-Goal: bring the current Barometer changes into compliance with `coding-standards.md` before committing or deploying.
+# Round 1 (2026-08-05, deployed)
 
-## Scope
+## Done (this session, all committed to main, NOT pushed)
+- Dual-agent design critique of packages/web → 31/40; snapshot at
+  `.impeccable/critique/2026-08-06T03-03-22Z__packages-web.md`.
+- v1.1.0 fix pack + barograph, 8 commits (de5f2d7..dd7707f), 415 tests green:
+  1. AA-true light status hues + no opacity de-emphasis + 0.72rem micro-text floor
+     (guarded by `packages/web/test/contrast.test.ts`); DESIGN.md + design.json synced.
+  2. Drill-down coherence line (degraded/unknown with no posted incident) + uptime
+     rule note linking About.
+  3. Toggletip primitive replacing title-only hints (scope chip, dialog tags);
+     archive count live region; theme-toggle label-in-name.
+  4. Plain language: day-tier/absolute durations, impact/status phrase maps,
+     "counted in reading" archive label, Global-view scope note.
+  5. Barograph: 48h overall-reading strip under the headline (slider semantics,
+     episode summary, US-reading disclosure).
 
-Fix the compliance gaps from the review:
+## Next
+- ~~Deploy~~ DONE 2026-08-06: web assets deployed via aws s3 sync + CloudFront
+  invalidation (I4NHEB4W7SG2OVWRGI1F12WPUL, completed). Live verified: index
+  references main-QPPj1ztg.js; footer chunk carries v1.1.0; CSS has the new AA
+  hue #137851 (old #15885c gone); barograph markers present. Stale-bundle P0
+  cleared.
+- **Lambda NOT redeployed** (web-only sync): engine commit `0d468f5` (Telegram
+  hardening) still needs `scripts/deploy.sh -var-file=terraform.tfvars` from
+  Vinny's own shell whenever convenient — terraform hangs under agent sandbox.
+- Commits still un-pushed (8 ahead of origin/main); push when ready.
+- Optional: re-run `/impeccable critique` to measure the score change; check
+  mobile rendering on a real phone.
 
-- Missing process artifacts for a non-trivial change.
-- Repeated ETag / 304 adapter logic.
-- `runOnce` carrying too many responsibilities.
-- DNS preflight being useful but too implicit about region/endpoint scope.
-- Dependency/audit compliance after bundling AWS SDK clients.
+## Known deferred (from the review, intentionally out of approved scope)
+- Provider tiles: status pill wraps to a 2nd row for long names (two head layouts).
+- Tile focus ring is status-colored `var(--c)`; DESIGN.md commits cyan.
+- `provider.sourceUrl` still unused (Idea 4: deep links + vendor escape hatches).
+- Archive search/filter and Problems-only not URL-addressable.
+- No `<noscript>` fallback; control pills ~26-30px tall (touch targets).
+- Engine-side: per-scope uptime (Global tile status vs US-measured uptime).
+- Ideas not built: Almanac archive calendar, ambient favicon/title/PWA.
 
-Out of scope:
-
-- Changing the product behavior beyond the reviewed fixes.
-- Deploying or applying Terraform.
-- Reworking unrelated frontend or infra modules.
-
-## Plan
-
-### 1. Add Decision Documentation
-
-- [x] Create `tasks/spec.md` for the current fix batch.
-- [x] Include goal, inputs/outputs, constraints, edge cases, anti-goals, acceptance criteria, and test stubs.
-- [x] Create an ADR for the Lambda artifact decision: bundle AWS SDK clients instead of relying on the runtime SDK.
-- [x] Document alternatives considered: externalized runtime SDK, vendored SDK bundle, smoke-test-only runtime dependency.
-
-Acceptance criteria:
-
-- `tasks/spec.md` exists and matches the already requested scope.
-- `docs/adr/0001-bundle-lambda-aws-sdk.md` exists with context, decision, consequences, and alternatives.
-
-### 2. Refactor Adapter Conditional Fetch
-
-- [x] Extract shared conditional-fetch helper in `packages/engine/src/adapters/types.ts` or a new `packages/engine/src/adapters/conditional.ts`.
-- [x] Helper should:
-  - call `deps.fetch(url, { etag })`,
-  - record the returned ETag for 200 and 304,
-  - return a reused previous snapshot for 304 when available,
-  - return a clear result for adapters to parse 200 bodies,
-  - let non-200 responses degrade to `unknown` as today.
-- [x] Replace duplicated 304 blocks in Statuspage, AWS, Azure, and GCP adapters.
-- [x] Keep provider-specific parsing and status mapping inside each adapter.
-
-Acceptance criteria:
-
-- No duplicated `res.status === 304` block across provider adapters.
-- Existing adapter behavior is unchanged for 200, non-200, malformed body, and thrown fetch.
-- `StatuspageAdapter` 304 reuse test still passes.
-
-Test targets:
-
-- `bunx vitest run packages/engine/test/statuspage.test.ts`
-- Consider adding one helper-level test for 304 without previous snapshot.
-
-### 3. Split `runOnce` Responsibilities
-
-- [x] Extract `loadRunInputs(store, nowIso)` from `runOnce`.
-- [x] Extract `updateHistoryForMode(...)` or equivalent for persist/current-only behavior.
-- [x] Extract `mergeEtagsIntoState(state, etags)`.
-- [x] Keep `runOnce` as orchestration only: load, poll, write current, update history, write summary, alert, write state.
-
-Acceptance criteria:
-
-- `runOnce` is under the coding-standard target of roughly 40 lines.
-- Helper names describe domain behavior, not implementation trivia.
-- Current-only dry-run behavior remains unchanged.
-- ETag state persistence remains unchanged.
-
-Test targets:
-
-- `bunx vitest run packages/engine/test/run.test.ts`
-- `bun run typecheck`
-
-### 4. Clarify AWS DNS Preflight
-
-- [x] Decide whether DNS preflight is best-effort or exact.
-- [x] If best-effort, rename/comment it as such and make the endpoint list explicit constants.
-- [x] Record that exact Terraform-region derivation is not implemented; preflight is best-effort.
-- [x] Keep early failure before build/apply in `deploy.sh`, `plan-apply.sh`, and `seed.sh`.
-- [x] Preserve the direct user remediation message for DNS/VPN resolver failures.
-
-Recommended implementation:
-
-- Keep it best-effort for now.
-- Rename internal variables/constants to make that clear.
-- Add named constants for global/us-east-1 endpoints and the region endpoint.
-- Avoid pretending this validates every AWS endpoint Terraform may touch.
-
-Acceptance criteria:
-
-- The preflight message says it checks common AWS endpoints, not every Terraform dependency.
-- `bash -n scripts/lib/terraform.sh scripts/deploy.sh scripts/plan-apply.sh scripts/seed.sh` passes.
-- Native arm64 Terraform preflight still rejects `/usr/local/bin/terraform` on Apple Silicon when that is first on PATH.
-
-### 5. Dependency and Audit Compliance
-
-- [x] Review production dependency ranges in package files.
-- [x] Decide whether to pin exact versions in `package.json` or document that `bun.lock` is the pinned source of truth.
-- [x] Add an audit script to root `package.json`.
-- [x] Run the selected audit command and record the result.
-- [x] If Bun audit support is unavailable or not suitable, document the chosen substitute.
-
-Decision: external package dependencies are pinned exactly in `package.json`; internal workspace links remain local workspace references. `bun run audit` uses `bun audit --audit-level high`.
-
-Result: the first audit failed on vulnerable Vite 5.x. The web package was pinned to Vite `8.1.0`, the lockfile was refreshed, and `bun run audit` then passed.
-
-Acceptance criteria:
-
-- There is a repeatable dependency audit command in `package.json`.
-- Bundled AWS SDK dependency choice is covered by the ADR.
-- No new dependency is added for these fixes.
-
-Suggested verification:
-
-- `bun run audit` or documented equivalent.
-- `bun install --frozen-lockfile`
-
-### 6. Final Verification
-
-- [x] `bun run test`
-- [x] `bun run typecheck`
-- [x] `bun run --filter '@barometer/engine' build`
-- [x] `bun run --filter '@barometer/web' build`
-- [x] `terraform -chdir=infra fmt -check -recursive`
-- [x] `terraform -chdir=infra validate`
-- [x] `bash -n scripts/lib/terraform.sh scripts/deploy.sh scripts/plan-apply.sh scripts/seed.sh`
-- [x] `bun run audit`
-- [x] `bun run dryrun`
-- [x] `source scripts/lib/terraform.sh && require_native_terraform && require_aws_dns`
-- [x] `PATH=/usr/local/bin:/opt/homebrew/bin:$PATH ... require_native_terraform` rejects x86_64 Terraform
-
-## Review Notes
-
-- Do not deploy from this plan.
-- Do not stage unrelated untracked files unless explicitly requested.
-- Keep the PR scoped to compliance fixes for the current review findings.
+## Assumptions
+- Barograph is honest about being US-scoped (samples carry top-level statuses);
+  per-scope history would need engine changes.
+- Mobile verified from CSS math only — `resize_window` silently no-ops on this
+  macOS Chrome; check phone rendering after deploy.
