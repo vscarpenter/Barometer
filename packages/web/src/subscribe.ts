@@ -36,10 +36,16 @@ async function loadTelegram(): Promise<void> {
   }
 }
 
+// When slack_subscriptions_enabled is false the CDN has no api/* behavior, so this
+// route falls through to the S3 app origin. OAC grants s3:GetObject but not
+// s3:ListBucket, so S3 answers a missing key with 403 AccessDenied rather than 404.
+// Both mean "the flow was never deployed" — not "it is down".
+const SLACK_NOT_DEPLOYED_STATUSES = new Set([403, 404]);
+
 async function loadSlack(): Promise<void> {
   try {
     const res = await fetch(SLACK_CONFIG_URL, { cache: "no-store" });
-    if (res.status === 404) {
+    if (SLACK_NOT_DEPLOYED_STATUSES.has(res.status)) {
       page.updateSlack({ enabled: false, installPath: "/api/slack/install", providers: [] }, false);
       return;
     }

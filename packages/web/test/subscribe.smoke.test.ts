@@ -56,4 +56,27 @@ describe("subscribe.ts entrypoint", () => {
     await import("../src/subscribe.js");
     expect(document.querySelector(".subscribe__feedback")?.textContent).toContain("expired");
   });
+
+  // With slack_subscriptions_enabled = false there is no api/* CloudFront behavior, so
+  // /api/slack/config falls through to the S3 app origin. The OAC bucket policy grants
+  // s3:GetObject but not s3:ListBucket, so a missing key answers 403 AccessDenied — not
+  // 404. Reading that as an outage would show a false error on every default deployment.
+  it.each([403, 404])("reads HTTP %i from the config route as Slack not being open yet", async (status) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.includes("telegram")
+          ? { ok: true, status: 200, json: async () => ({ enabled: false, subscriberCount: 0 }) }
+          : { ok: false, status, json: async () => ({}) },
+      ),
+    );
+
+    await import("../src/subscribe.js");
+    await vi.waitFor(() =>
+      expect(document.querySelector<HTMLElement>(".slack-install")?.dataset.state).toBe("disabled"),
+    );
+    expect(document.querySelector(".slack-install__status")?.textContent).toBe(
+      "Public Slack installation is not open yet.",
+    );
+  });
 });
