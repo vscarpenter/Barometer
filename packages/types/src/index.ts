@@ -7,3 +7,4 @@ export * from "./aggregate.js";
 export * from "./files.js";
 export * from "./incidents.js";
 export * from "./telegram.js";
+export * from "./slackSubscriptions.js";
