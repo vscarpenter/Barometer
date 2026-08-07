@@ -18,7 +18,7 @@ New entries in `packages/engine/src/config/providers.ts`:
 | `datadog` | Datadog | statuspage | `https://status.datadoghq.com` |
 | `netlify` | Netlify | statuspage | `https://www.netlifystatus.com` |
 | `twilio` | Twilio | statuspage | `https://status.twilio.com` |
-| `zoom` | Zoom | statuspage | `https://status.zoom.us` |
+| `zoom` | Zoom | statuspage | `https://www.zoomstatus.com` (rehomed from `status.zoom.us`) |
 | `slack` | Slack | **slack** (new bespoke) | `https://slack-status.com/api/v2.0.0/current` |
 
 - **Slack adapter** (`adapters/slack.ts`, type `"slack"`): documented Slack Status API v2.0.0.
