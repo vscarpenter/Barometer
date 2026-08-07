@@ -42,11 +42,11 @@ EventBridge Scheduler (every 5 min)
      /status/current.json   latest snapshot          (cache 60s)
      /status/summary.json   headline (+ storm front) + uptime windows (cache 60s)  <- frontend polls this
      /status/badge.svg      embeddable status badge   (cache 60s)
-     /status/badge/<id>.svg per-provider badges       (cache 60s; rewritten on status change)
+     /status/badge/<id>.svg per-provider badges       (cache 60s; rewritten on content-signature change)
      /status/shield.json    shields.io endpoint (overall) (cache 60s)
-     /status/shield/<id>.json shields.io endpoints per provider (cache 60s; on change)
+     /status/shield/<id>.json shields.io endpoints per provider (cache 60s; on content-signature change)
      /status/telegram-subscribe.json public Telegram signup config (cache 60s)
-     /status/state.json     alert state machine + storm debounce (internal; not served to UI)
+     /status/state.json     alert/storm state + provider embed signatures (internal; not served to UI)
      /history/recent.json   last 48h @ 5-min + probe latency map (cache 60s)  <- sparklines + pressure trends
      /history/rollups.json  daily uptime, last 90d    (cache 60s)
      /history/incidents.json bounded incident archive  (cache 60s)
@@ -349,8 +349,9 @@ interface; SNS is always configured. Optional channels, each its own opt-in: own
 generic JSON webhook (`ALERT_WEBHOOK_URL`, optional `ALERT_WEBHOOK_SECRET` → HMAC-SHA256
 `X-Barometer-Signature`), and Slack/Discord incoming webhooks. Public Telegram subscribers opt in through
 `/subscribe.html`; the Lambda polls Telegram `getUpdates`, turns `/start`/`/subscribe` into active
-subscriptions (with an optional per-chat provider filter from `/subscribe aws cloudflare`; bare `/subscribe`
-resets it), turns `/stop`/`/unsubscribe` into inactive subscriptions, and broadcasts alerts to active chats
+subscriptions (`/start` ignores its optional deep-link payload; an optional per-chat provider filter comes
+only from `/subscribe aws cloudflare`, and bare `/subscribe` resets it), turns `/stop`/`/unsubscribe` into
+inactive subscriptions, and broadcasts alerts to active chats
 honoring each filter — storm-front notices always reach everyone. (No-op/console notifier used in dry-run.)
 
 ---

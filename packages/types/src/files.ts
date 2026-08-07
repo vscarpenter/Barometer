@@ -41,6 +41,9 @@ export const ProviderAlertStateSchema = z.object({
   consecutiveCount: z.number(),
   lastTransitionAt: z.string(),
   etag: z.string().nullable(),
+  /** Inputs used to render this provider's public badge + shield. Optional so
+   *  state files written before the embed feature trigger a safe bootstrap. */
+  embedSignature: z.string().optional(),
 });
 export type ProviderAlertState = z.infer<typeof ProviderAlertStateSchema>;
 

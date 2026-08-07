@@ -344,6 +344,19 @@ describe("applyTelegramUpdates provider filters", () => {
     expect(result.confirmations[0]!.text).toContain("Storm-front notices");
   });
 
+  it("treats /start arguments as deep-link payloads rather than provider filters", () => {
+    const result = applyTelegramUpdates(
+      registry,
+      subscribeMessage("/start barometer"),
+      NOW,
+      "BarometerBot",
+      providerIds,
+    );
+    expect(result.registry.subscribers[0]!.providers).toBeUndefined();
+    expect(result.confirmations[0]!.text).not.toContain("Ignored unknown providers");
+    expect(result.confirmations[0]!.text).not.toContain("Available:");
+  });
+
   it("names unknown providers in the confirmation and keeps only the valid ones", () => {
     const result = applyTelegramUpdates(registry, subscribeMessage("/subscribe aws nope"), NOW, "BarometerBot", providerIds);
     expect(result.registry.subscribers[0]!.providers).toEqual(["aws"]);

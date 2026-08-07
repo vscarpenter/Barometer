@@ -135,7 +135,11 @@ describe("runOnce", () => {
     };
     await store.writeJson(
       "status/current.json",
-      { generatedAt: previous.checkedAt, overall: buildOverallReading([previous], previous.checkedAt), providers: [previous] },
+      {
+        generatedAt: previous.checkedAt,
+        overall: buildOverallReading([previous], previous.checkedAt),
+        providers: [previous],
+      },
       "max-age=60",
     );
     await store.writeJson("status/state.json", seededState, "max-age=60");
@@ -222,21 +226,57 @@ describe("runOnce", () => {
     expect(store.readText("history/archive/index.json")).toBeNull();
   });
 
-  it("writes the shield endpoint every run and per-provider embeds only on status change", async () => {
+  it("bootstraps provider embeds for an existing snapshot and refreshes them when their content changes", async () => {
     const store = new MemoryStore();
-    await runOnce(baseDeps([okAdapter("a", "operational")], store)); // first sighting → embeds written
+    let displayName = "Provider A";
+    let status: ProviderSnapshot["status"] = "operational";
+    const previous: ProviderSnapshot = {
+      id: "a",
+      displayName,
+      status,
+      activeIncidents: [],
+      checkedAt: NOW.toISOString(),
+      sourceUrl: "https://a",
+    };
+    await store.writeJson(
+      "status/current.json",
+      { generatedAt: previous.checkedAt, overall: buildOverallReading([previous], previous.checkedAt), providers: [previous] },
+      "max-age=60",
+    );
+    const adapter: ProviderAdapter = {
+      id: "a",
+      fetchSnapshot: async () => ({ ...previous, displayName, status }),
+    };
+
+    // Upgrade case: current.json already knows the provider, but the newly
+    // introduced badge and shield objects do not exist yet.
+    await runOnce(baseDeps([adapter], store));
     expect(store.readText("status/shield.json")).toContain('"schemaVersion":1');
-    expect(store.readText("status/badge/a.svg")).toContain('aria-label="A: Operational"');
+    expect(store.readText("status/badge/a.svg")).toContain('aria-label="Provider A: Operational"');
     expect(store.readText("status/shield/a.json")).toContain('"message":"Operational"');
+    const bootstrappedState = await store.readJson("status/state.json", StateFileSchema, null as never);
+    const firstSignature = bootstrappedState.providers["a"]!.embedSignature;
+    expect(firstSignature).toEqual(expect.any(String));
 
-    // Same status next run → per-provider embeds untouched, overall shield rewritten.
+    // Identical rendered inputs leave the provider objects untouched.
     const writeText = vi.spyOn(store, "writeText");
-    await runOnce(baseDeps([okAdapter("a", "operational")], store));
+    const writeJson = vi.spyOn(store, "writeJson");
+    await runOnce(baseDeps([adapter], store));
     expect(writeText.mock.calls.some(([key]) => key === "status/badge/a.svg")).toBe(false);
+    expect(writeJson.mock.calls.some(([key]) => key === "status/shield/a.json")).toBe(false);
 
-    // Status change → rewritten with the new reading.
-    await runOnce(baseDeps([okAdapter("a", "major_outage")], store));
-    expect(store.readText("status/badge/a.svg")).toContain('aria-label="A: Major outage"');
+    // Display name is rendered content too, so a rename refreshes both files
+    // even when status is unchanged.
+    displayName = "Provider Alpha";
+    await runOnce(baseDeps([adapter], store));
+    expect(store.readText("status/badge/a.svg")).toContain('aria-label="Provider Alpha: Operational"');
+    expect(store.readText("status/shield/a.json")).toContain('"label":"Provider Alpha"');
+    const renamedState = await store.readJson("status/state.json", StateFileSchema, null as never);
+    expect(renamedState.providers["a"]!.embedSignature).not.toBe(firstSignature);
+
+    status = "major_outage";
+    await runOnce(baseDeps([adapter], store));
+    expect(store.readText("status/badge/a.svg")).toContain('aria-label="Provider Alpha: Major outage"');
     expect(store.readText("status/shield/a.json")).toContain('"color":"bf3d37"');
   });
 

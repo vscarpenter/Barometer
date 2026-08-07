@@ -55,21 +55,21 @@ describe("file schemas (SPEC §6)", () => {
   });
 
   it("accepts a valid state.json", () => {
-    expect(
-      StateFileSchema.safeParse({
-        updatedAt: "2026-06-25T00:00:00.000Z",
-        providers: {
-          cloudflare: {
-            alertState: "operational",
-            triggeringStatus: null,
-            pendingStatus: null,
-            consecutiveCount: 0,
-            lastTransitionAt: "2026-06-25T00:00:00.000Z",
-            etag: null,
-          },
+    const state = StateFileSchema.parse({
+      updatedAt: "2026-06-25T00:00:00.000Z",
+      providers: {
+        cloudflare: {
+          alertState: "operational",
+          triggeringStatus: null,
+          pendingStatus: null,
+          consecutiveCount: 0,
+          lastTransitionAt: "2026-06-25T00:00:00.000Z",
+          etag: null,
+          embedSignature: '[1,"Cloudflare","operational"]',
         },
-      }).success,
-    ).toBe(true);
+      },
+    });
+    expect(state.providers.cloudflare?.embedSignature).toBe('[1,"Cloudflare","operational"]');
   });
 
   it("accepts recent + rollups files", () => {

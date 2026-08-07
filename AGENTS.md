@@ -91,7 +91,8 @@ Config lives in `infra/terraform.tfvars` (gitignored values: zone id, alert emai
   channels: generic/Slack/Discord webhooks behind `Notifier` (HMAC option on the generic one), per-provider
   Atom feeds, `/subscribe <providers>` Telegram filters (storm notices bypass filters). Pressure trends:
   probe `latencyMs` → `recent.json` `l` map → latency line on DNS tiles. Embeds: per-provider badges +
-  shields.io endpoints (rewritten only on status change) + `/embed.html` (own CloudFront
+  shields.io endpoints (rewritten when their persisted content signature changes; missing signatures bootstrap
+  existing providers after an upgrade) + `/embed.html` (own CloudFront
   response-headers policy WITHOUT frame-ancestors/X-Frame-Options — the only frameable page).
 - **Provider swaps from the original brief.** Fastly bot-blocks automated polling (403); GitLab runs
   on Status.io not Statuspage (404 on `/api/v2`). Replaced with Vercel + DigitalOcean. Anthropic's

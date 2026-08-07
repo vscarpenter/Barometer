@@ -149,10 +149,11 @@ export function applyTelegramUpdates(
     const base = subscriberFromChat(message.chat, existing, nowIso);
 
     if (command.name === "start" || command.name === "subscribe") {
-      // `/subscribe aws cloudflare` scopes the chat to those providers; bare
-      // /subscribe (or /start) resets to everything — base carries no
-      // providers field, so the reset falls out of the spread.
-      const { selected, unknown } = providerFilter(command.args, providerIds);
+      // `/start <payload>` receives acquisition/deep-link metadata such as the
+      // website's `barometer` token; only `/subscribe` treats args as provider
+      // ids. Bare `/subscribe` and every `/start` reset to everything.
+      const filterArgs = command.name === "subscribe" ? command.args : [];
+      const { selected, unknown } = providerFilter(filterArgs, providerIds);
       subscribers.set(chatId, {
         ...base,
         status: "active",

@@ -51,6 +51,9 @@ const KEYS = {
 } as const;
 
 const SHORT_CACHE = "max-age=60";
+// Bump when provider badge/shield rendering changes in a way that should
+// regenerate already-published objects even if their data inputs are stable.
+const PROVIDER_EMBED_REVISION = 1;
 
 export interface RunDeps {
   adapters: ProviderAdapter[];
@@ -89,10 +92,11 @@ export async function runOnce(deps: RunDeps): Promise<SummaryFile> {
 
   const summary = buildSummary(snapshots, history.recent, history.rollups, context.nowMs, context.nowIso);
   await context.store.writeJson(KEYS.summary, summary, SHORT_CACHE);
-  await writePublicOutputs(context.store, summary, history, inputs.previousSnapshots);
+  const embedSignatures = await writePublicOutputs(context.store, summary, history, inputs.prevState);
 
   const { state, notifications } = stepAlerts(inputs.prevState, snapshots, context.nowIso);
   mergeEtagsIntoState(state, etags);
+  mergeEmbedSignaturesIntoState(state, embedSignatures);
   await sendNotifications(context.notifier, notifications);
   await context.store.writeJson(KEYS.state, state, SHORT_CACHE);
 
@@ -258,16 +262,18 @@ async function writePublicOutputs(
   store: Store,
   summary: SummaryFile,
   history: HistoryUpdate,
-  previousSnapshots: Map<string, ProviderSnapshot>,
-): Promise<void> {
+  previousState: StateFile,
+): Promise<Record<string, string>> {
+  const embedSignatures: Record<string, string> = {};
   await store.writeText(KEYS.badge, renderBadgeSvg(summary), "image/svg+xml", SHORT_CACHE);
   await store.writeJson(KEYS.shield, shieldForOverall(summary), SHORT_CACHE);
-  // Per-provider embeds depend only on status, so they rewrite on change (or
-  // when there's no previous snapshot to compare — first run, or current.json
-  // unreadable; a redundant rewrite is harmless, a missing badge is not).
+  // state.json records the inputs that produced both objects. A deployment
+  // from before this marker has no signature, so every provider bootstraps
+  // once even when current.json already contains an unchanged snapshot.
   for (const provider of summary.providers) {
-    const previous = previousSnapshots.get(provider.id);
-    if (previous && previous.status === provider.status) continue;
+    const signature = providerEmbedSignature(provider);
+    embedSignatures[provider.id] = signature;
+    if (previousState.providers[provider.id]?.embedSignature === signature) continue;
     await store.writeText(
       `status/badge/${provider.id}.svg`,
       renderProviderBadgeSvg(provider.displayName, provider.status),
@@ -295,12 +301,24 @@ async function writePublicOutputs(
       );
     }
   }
+  return embedSignatures;
+}
+
+function providerEmbedSignature(provider: SummaryFile["providers"][number]): string {
+  return JSON.stringify([PROVIDER_EMBED_REVISION, provider.displayName, provider.status]);
 }
 
 function mergeEtagsIntoState(state: StateFile, etags: Record<string, string | null>): void {
   for (const [providerId, etag] of Object.entries(etags)) {
     const provider = state.providers[providerId];
     if (provider) provider.etag = etag;
+  }
+}
+
+function mergeEmbedSignaturesIntoState(state: StateFile, signatures: Record<string, string>): void {
+  for (const [providerId, signature] of Object.entries(signatures)) {
+    const provider = state.providers[providerId];
+    if (provider) provider.embedSignature = signature;
   }
 }
 

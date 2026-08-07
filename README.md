@@ -21,7 +21,7 @@ EventBridge Scheduler (every 5 min)
      /status/badge.svg      embeddable status badge    (cache 60s)
      /status/badge/<id>.svg  per-provider badges        (cache 60s)
      /status/shield*.json   shields.io endpoints       (cache 60s)
-     /status/state.json     alert state machine        (internal)
+     /status/state.json     alert + embed write state  (internal)
      /history/recent.json   last 48h @ 5-min + probe latency (cache 60s) ← sparklines
      /history/rollups.json  daily uptime, last 90d      (cache 60s)
      /history/incidents.json bounded incident archive   (cache 60s)
@@ -254,8 +254,9 @@ per-provider alerts.
 Public Telegram signup can be enabled with `telegram_subscriptions_enabled = true`, the same
 `telegram_bot_token`, and `telegram_bot_username`. The Lambda polls Telegram updates every run, stores active
 chat ids privately under `private/telegram-subscribers.json`, and publishes only non-secret signup metadata to
-`status/telegram-subscribe.json`. Subscribers can scope alerts to their stack — `/subscribe aws cloudflare`
-stores a per-chat provider filter (bare `/subscribe` restores everything; storm-front notices always reach
+`status/telegram-subscribe.json`. The website's `/start` deep-link payload activates an unfiltered subscription;
+subscribers can scope alerts to their stack with `/subscribe aws cloudflare`, which stores a per-chat provider
+filter (bare `/subscribe` restores everything; storm-front notices always reach
 everyone). Do not configure a Telegram webhook for the bot while this long-polling flow is
 enabled. `terraform.tfvars` is gitignored, but Terraform state will still contain the Lambda environment value;
 move the tokens/secrets to SSM/Secrets Manager if this grows beyond a single-owner deployment.
