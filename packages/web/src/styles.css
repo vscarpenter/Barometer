@@ -1422,7 +1422,7 @@ html[data-theme="dark"] .about__diagram--dark {
   text-align: center;
 }
 
-/* ── Telegram subscription page (/subscribe.html) ───────────── */
+/* ── Alert subscription page (/subscribe.html) ──────────────── */
 .subscribe {
   inline-size: 100%;
   max-inline-size: 62rem;
@@ -1435,6 +1435,18 @@ html[data-theme="dark"] .about__diagram--dark {
   justify-content: space-between;
   gap: var(--space-3);
   margin-block-end: var(--space-6);
+}
+.subscribe__feedback {
+  margin: 0 0 var(--space-5);
+  border: 1px solid color-mix(in oklab, var(--brand) 45%, var(--border));
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--brand) 8%, var(--surface));
+  color: var(--text);
+  padding: var(--space-3) var(--space-4);
+}
+.subscribe__feedback[data-state="error"] {
+  border-color: color-mix(in oklab, var(--status-major_outage) 45%, var(--border));
+  background: color-mix(in oklab, var(--status-major_outage) 8%, var(--surface));
 }
 .subscribe__hero {
   display: grid;
@@ -1510,6 +1522,9 @@ html[data-theme="dark"] .about__diagram--dark {
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   font-weight: 600;
+  font-family: inherit;
+  font-size: 0.95rem;
+  padding-inline: var(--space-4);
   text-align: center;
   text-decoration: none;
   transition: background-color var(--transition), border-color var(--transition),
@@ -1545,6 +1560,164 @@ html[data-theme="dark"] .about__diagram--dark {
   border-block-start: 1px solid var(--border-soft);
   color: var(--text-faint);
   font-size: 0.82rem;
+}
+.slack-install {
+  position: relative;
+  margin-block-start: var(--space-8);
+  border-block: 1px solid var(--border);
+  background: var(--surface);
+  padding: clamp(var(--space-5), 4vw, var(--space-8));
+}
+.slack-install__header {
+  display: grid;
+  grid-template-columns: minmax(6rem, 0.28fr) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+.slack-install__label {
+  margin: 0;
+  color: var(--brand);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.slack-install__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.slack-install__lede {
+  max-inline-size: 42rem;
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.slack-install__status {
+  min-block-size: 1.5rem;
+  margin: var(--space-4) 0 0 calc(28% + var(--space-5));
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+.slack-form {
+  display: grid;
+  grid-template-columns: minmax(13rem, 0.7fr) minmax(18rem, 1.3fr);
+  gap: var(--space-6);
+  margin-block-start: var(--space-5);
+}
+.slack-form__scope,
+.slack-form__providers {
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.slack-form__legend {
+  margin-block-end: var(--space-3);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.slack-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-block-size: 2.75rem;
+  border-block-start: 1px solid var(--border-soft);
+  cursor: pointer;
+  padding-block: var(--space-3);
+}
+.slack-choice:last-child {
+  border-block-end: 1px solid var(--border-soft);
+}
+.slack-choice input,
+.slack-provider input {
+  flex: none;
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  margin: 0.14rem 0 0;
+  accent-color: var(--brand);
+}
+.slack-choice__copy {
+  display: grid;
+  gap: 2px;
+}
+.slack-choice__title {
+  color: var(--text);
+  font-weight: 600;
+}
+.slack-choice__description {
+  color: var(--text-faint);
+  font-size: 0.84rem;
+  line-height: 1.35;
+}
+.slack-form__provider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: var(--space-2);
+}
+.slack-provider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 2.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: var(--space-2) var(--space-3);
+  transition: border-color var(--transition), background-color var(--transition), color var(--transition);
+}
+.slack-provider:hover {
+  border-color: color-mix(in oklab, var(--brand) 55%, var(--border));
+  color: var(--text);
+}
+.slack-form__providers[data-state="disabled"] {
+  opacity: 0.48;
+}
+.slack-form__providers[data-state="disabled"] .slack-provider {
+  cursor: not-allowed;
+}
+.slack-form__submit-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  border-block-start: 1px solid var(--border-soft);
+  padding-block-start: var(--space-4);
+}
+.slack-form[data-scope="all"] .slack-form__submit-row {
+  grid-column: 2;
+  align-self: start;
+  display: grid;
+  border-block-start: 0;
+  padding-block-start: 2rem;
+}
+.slack-form[data-scope="all"] .slack-form__submit {
+  inline-size: fit-content;
+}
+.slack-form__submit {
+  flex: none;
+  cursor: pointer;
+}
+.slack-form__submit:disabled {
+  cursor: wait;
+  opacity: 0.7;
+  transform: none;
+}
+.slack-form__privacy {
+  max-inline-size: 42rem;
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 0.82rem;
+  line-height: 1.4;
 }
 .subscribe__section {
   margin-block-start: var(--space-8);
@@ -1590,6 +1763,28 @@ html[data-theme="dark"] .about__diagram--dark {
     padding: var(--space-4);
   }
   .subscribe-button {
+    inline-size: 100%;
+  }
+  .slack-install {
+    margin-inline: calc(-1 * var(--space-4));
+    padding: var(--space-5) var(--space-4);
+  }
+  .slack-install__header,
+  .slack-form {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+  .slack-install__status {
+    margin-inline-start: 0;
+  }
+  .slack-form__submit-row {
+    display: grid;
+  }
+  .slack-form[data-scope="all"] .slack-form__submit-row {
+    grid-column: 1;
+    padding-block-start: 0;
+  }
+  .slack-form[data-scope="all"] .slack-form__submit {
     inline-size: 100%;
   }
 }

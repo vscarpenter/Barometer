@@ -61,6 +61,7 @@ export async function handler(): Promise<void> {
 }
 
 let cachedSlackApiHandler: ReturnType<typeof createSlackApiHandler> | undefined;
+let cachedPublicSlackNotifier: SlackSubscribersNotifier | undefined;
 
 /** HTTP API entry point for public Slack installation and lifecycle callbacks. */
 export async function slackSubscriptionsHandler(event: SlackApiEvent): Promise<SlackApiResponse> {
@@ -80,10 +81,11 @@ function publicSlackNotifier(
   env: Record<string, string | undefined>,
 ): SlackSubscribersNotifier | undefined {
   if (!truthy(env.SLACK_SUBSCRIPTIONS_ENABLED)) return undefined;
-  return new SlackSubscribersNotifier({
+  cachedPublicSlackNotifier ??= new SlackSubscribersNotifier({
     store: new DynamoSlackSubscriptionStore(requireEnv("SLACK_SUBSCRIPTIONS_TABLE")),
     cipher: new KmsSlackWebhookCipher(requireEnv("SLACK_WEBHOOK_KMS_KEY_ARN")),
   });
+  return cachedPublicSlackNotifier;
 }
 
 async function emitMetrics(summary: SummaryFile, durationMs: number): Promise<void> {

@@ -307,7 +307,7 @@ function buildMasthead(dot: HTMLElement, updated: HTMLElement): HTMLElement {
   status.append(dot, updated);
   const subscribe = el("a", "masthead__link");
   subscribe.href = "/subscribe.html";
-  subscribe.textContent = "Telegram alerts";
+  subscribe.textContent = "Alert subscriptions";
   right.append(status, subscribe, buildThemeToggle());
 
   header.append(mark, titles, right);

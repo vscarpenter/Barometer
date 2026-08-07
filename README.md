@@ -5,8 +5,9 @@
 > static dashboard that answers a single question at a glance: **is the internet healthy right now?**
 
 A single scheduled AWS Lambda is the only writer to a private S3 bucket; CloudFront (Origin Access Control)
-serves a vanilla-TypeScript dashboard that polls static JSON. No servers, no API Gateway, no database — it
-runs for a few dollars a month.
+serves a vanilla-TypeScript dashboard that polls static JSON. The core deployment has no runtime API or
+database and runs for a few dollars a month. An optional distributed Slack installation path adds a small HTTP
+API and DynamoDB table without changing the single-writer monitoring pipeline.
 
 ```
 EventBridge Scheduler (every 5 min)
@@ -70,8 +71,8 @@ Four pages, served from the `/app` prefix and sharing one footer (**Home · Arch
 - **`/archive.html` — the incident archive.** The Almanac calendar (90 days of internet weather), the
   Climatology report cards (per-provider uptime over the permanent monthly archive), and searchable active
   and resolved incidents from `history/incidents.json`, including region/relevance tags and safe upstream links.
-- **`/subscribe.html` — Telegram alert signup.** Public self-serve flow that reads
-  `status/telegram-subscribe.json` and links visitors to the configured Telegram bot.
+- **`/subscribe.html` — alert subscriptions.** Public self-serve Telegram signup plus an optional native Slack
+  OAuth form with all-provider or focused provider scopes.
 - **`/about.html` — the live About page.** What Barometer is and how it works, and doubles as the project
   overview: a live reading-band hero, the provider set, the availability rule shown as status chips, the
   pipeline, the architecture diagram, and the source.
@@ -141,8 +142,8 @@ Static consumers do not need to scrape the page:
 ```
 packages/types/    shared zod schemas + inferred types + the availability rule
 packages/engine/    Lambda: http client, adapters, normalizer, history, alerting, store, handler
-packages/web/       Vite multi-page site: dashboard, archive, and live About page
-infra/              Terraform modules (storage, cdn, engine, schedule, alerting, monitoring) + root
+packages/web/       Vite multi-page site: dashboard, archive, subscriptions, and live About page
+infra/              Terraform modules, including the optional public Slack OAuth API + state
 ```
 
 ## Local development
@@ -173,7 +174,7 @@ All tunables are Terraform variables (see [`infra/variables.tf`](./infra/variabl
 | `check_interval_minutes` | `5` | EventBridge Scheduler rate |
 | `retention_recent_hours` | `48` | High-resolution sample window |
 | `retention_rollup_days` | `90` | Daily uptime rollup window |
-| `providers_json` | `""` | Optional JSON override of the provider list (else the compiled-in 11) |
+| `providers_json` | `""` | Optional JSON override of the provider list (else the compiled-in 17) |
 | `telegram_enabled` | `false` | Also send outage/recovery alerts to Telegram |
 | `telegram_bot_token` | `""` | Telegram bot token when Telegram alerts are enabled |
 | `telegram_chat_id` | `""` | Telegram chat, group, or channel id to receive alerts |
@@ -183,6 +184,8 @@ All tunables are Terraform variables (see [`infra/variables.tf`](./infra/variabl
 | `alert_webhook_url` | `""` | Generic JSON webhook that receives every alert |
 | `alert_webhook_secret` | `""` | Optional HMAC secret → `X-Barometer-Signature` on webhook posts |
 | `slack_webhook_url` | `""` | Slack incoming webhook for alert delivery |
+| `slack_subscriptions_enabled` | `false` | Create the public distributed Slack app installation flow |
+| `slack_client_id` | `""` | Public Slack app client id when subscriptions are enabled |
 | `discord_webhook_url` | `""` | Discord webhook for alert delivery |
 | `bucket_name` | `barometer-data` | S3 bucket (names are globally unique — change this) |
 | `name_prefix` | `barometer` | Prefix for resource names |
@@ -248,7 +251,7 @@ per-provider alerts.
 - **Generic webhook** — `alert_webhook_url` receives every alert as JSON
   (`{event, providerId, displayName, status, incidentTitle?, incidentUrl?, providers?, sentAt}`); set
   `alert_webhook_secret` and posts carry `X-Barometer-Signature: sha256=<hmac-hex of the body>`.
-- **Slack / Discord** — `slack_webhook_url` / `discord_webhook_url` incoming webhooks get the alert text.
+- **Slack / Discord** — `slack_webhook_url` / `discord_webhook_url` owner-managed incoming webhooks get the alert text.
 - **Telegram** — owner delivery via `telegram_enabled = true`, `telegram_bot_token`, and `telegram_chat_id`.
 
 Public Telegram signup can be enabled with `telegram_subscriptions_enabled = true`, the same
@@ -260,6 +263,15 @@ filter (bare `/subscribe` restores everything; storm-front notices always reach
 everyone). Do not configure a Telegram webhook for the bot while this long-polling flow is
 enabled. `terraform.tfvars` is gitignored, but Terraform state will still contain the Lambda environment value;
 move the tokens/secrets to SSM/Secrets Manager if this grows beyond a single-owner deployment.
+
+Public Slack installation is a separate opt-in path. Set `slack_subscriptions_enabled = true` and
+`slack_client_id`, deploy, then populate the generated Secrets Manager container with the Slack client/signing
+secrets. Visitors can choose all providers or a subset on `/subscribe.html`, authorize one workspace/channel,
+and receive filtered alerts; storm-front notices always reach every subscriber. Webhook URLs are encrypted with
+KMS, concurrent installs are stored in DynamoDB, and `app_uninstalled` deactivates the workspace's subscriptions.
+The owner `slack_webhook_url` can remain enabled at the same time. See the
+[`Public Slack distribution runbook`](./docs/slack-distribution.md) for the manifest, secret-population,
+distribution, and live-verification gates.
 
 ## License
 

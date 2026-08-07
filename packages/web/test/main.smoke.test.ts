@@ -42,10 +42,10 @@ describe("main.ts entrypoint", () => {
     expect(document.body.textContent).not.toContain("weather labels are presentation only");
   });
 
-  it("exposes the Telegram alerts page from the masthead", async () => {
+  it("exposes the alert subscriptions page from the masthead", async () => {
     await import("../src/main.js");
     expect(document.querySelector<HTMLAnchorElement>('.masthead__link[href="/subscribe.html"]')?.textContent).toBe(
-      "Telegram alerts",
+      "Alert subscriptions",
     );
   });
 });

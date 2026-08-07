@@ -15,7 +15,7 @@ spec → plan → implementation in a continuous pass (TDD, frequent commits), p
 |---|---|
 | Language | TypeScript end to end. Shared schema in `packages/types`, consumed by engine and web. |
 | Frontend | Vanilla TS + Vite. No framework runtime. Small render modules + a poll loop. |
-| Alerts | Amazon SNS email by default; optional owner Telegram delivery, public Telegram subscribers (with per-stack `/subscribe <providers>` filters), and generic/Slack/Discord webhooks behind the same `Notifier` interface. |
+| Alerts | Amazon SNS email by default; optional owner Telegram, public Telegram and distributed Slack subscribers with provider filters, plus generic/owner-Slack/Discord webhooks behind the same `Notifier` interface. |
 | Domain | Custom domain `barometer.vinny.dev`. ACM cert in `us-east-1` + Route53 alias. Assumes the hosted zone already exists. |
 | Monitored sources (17) | AWS, Azure, GCP, Cloudflare, GitHub, OpenAI, Anthropic, Vercel, DigitalOcean, Akamai, Datadog, Netlify, Twilio, Zoom, Slack, Cloudflare DNS, Google DNS. |
 | Check interval | 5 minutes (Terraform variable). |
@@ -62,6 +62,13 @@ EventBridge Scheduler (every 5 min)
    CloudFront (OAC, HTTPS only, barometer.vinny.dev) ---> Browser
         ^
         |  frontend polls /status/summary.json every 60s (+ on tab refocus)
+
+Optional public Slack path (disabled by default):
+
+   /api/slack/* -> HTTP API -> dedicated Lambda
+                         |-> DynamoDB (OAuth state + subscriptions)
+                         |-> KMS (channel webhook encryption)
+                         `-> Secrets Manager (client + signing secrets)
 ```
 
 **Invariants (state these as code comments where they bite):**
@@ -347,12 +354,20 @@ Outage alert payload: provider name, new status, active incident title, incident
 Storm-front payload: down-provider names + count; storm-clear: single notice. Delivery via a `Notifier`
 interface; SNS is always configured. Optional channels, each its own opt-in: owner Telegram (chat id), a
 generic JSON webhook (`ALERT_WEBHOOK_URL`, optional `ALERT_WEBHOOK_SECRET` → HMAC-SHA256
-`X-Barometer-Signature`), and Slack/Discord incoming webhooks. Public Telegram subscribers opt in through
+`X-Barometer-Signature`), and owner Slack/Discord incoming webhooks. Public Telegram subscribers opt in through
 `/subscribe.html`; the Lambda polls Telegram `getUpdates`, turns `/start`/`/subscribe` into active
 subscriptions (`/start` ignores its optional deep-link payload; an optional per-chat provider filter comes
 only from `/subscribe aws cloudflare`, and bare `/subscribe` resets it), turns `/stop`/`/unsubscribe` into
 inactive subscriptions, and broadcasts alerts to active chats
 honoring each filter — storm-front notices always reach everyone. (No-op/console notifier used in dry-run.)
+
+Public Slack subscriptions are an optional distributed-app path behind `slack_subscriptions_enabled`. A native
+form posts the selected provider scope to an HTTP API; the API stores only a hashed, single-use OAuth state,
+requests `incoming-webhook`, encrypts the returned channel webhook with KMS, and upserts the workspace/channel in
+DynamoDB. The scheduled engine queries active subscriptions with pagination, honors provider filters, retries one
+rate-limit/transient failure, and deactivates terminal webhooks. Slack-signed `app_uninstalled` events deactivate
+the workspace. Client/signing secrets live in Secrets Manager, not Lambda environment variables or Terraform
+configuration; the public client id is non-secret. The owner Slack webhook remains independent.
 
 ---
 
@@ -381,8 +396,11 @@ query string for shareable views.
 **Archive:** `/archive.html` reads `history/incidents.json` and renders searchable active/resolved incidents,
 including provider, impact, relevance, regions, components, dates, and safe upstream links.
 
-**Subscribe:** `/subscribe.html` reads `status/telegram-subscribe.json` and renders the public Telegram signup
-CTA when subscriptions are enabled. The page never receives chat ids or the bot token.
+**Subscribe:** `/subscribe.html` presents Telegram and Slack as independent delivery paths. It reads
+`status/telegram-subscribe.json` for the Telegram CTA and `/api/slack/config` for a native, provider-scoped Slack
+OAuth form. Callback query values map to fixed local success/error copy in a persistent live region; third-party
+values are never rendered. The page receives no Telegram chat ids, bot token, Slack client/signing secret, or
+webhook URL.
 
 **Shared footer:** every page ends with the same **Signal Rail**. The rail sits on `surface-2` behind a
 hairline top border; its four navigation links use the body-title step (`0.95rem`, weight 500) and a minimum
