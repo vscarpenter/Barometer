@@ -345,6 +345,28 @@ describe("buildNotifierFromEnv", () => {
       }),
     ).toBeInstanceOf(SnsNotifier);
   });
+
+  it("adds the injected public Slack subscriber notifier when enabled", () => {
+    const slackSubscribers: Notifier = { send: vi.fn(async () => {}) };
+    expect(
+      buildNotifierFromEnv(
+        {
+          SNS_TOPIC_ARN: "arn:aws:sns:us-east-1:123:barometer",
+          SLACK_SUBSCRIPTIONS_ENABLED: "true",
+        },
+        { slackSubscribers },
+      ),
+    ).toBeInstanceOf(CompositeNotifier);
+  });
+
+  it("fails fast when public Slack delivery is enabled without its runtime dependency", () => {
+    expect(() =>
+      buildNotifierFromEnv({
+        SNS_TOPIC_ARN: "arn:aws:sns:us-east-1:123:barometer",
+        SLACK_SUBSCRIPTIONS_ENABLED: "true",
+      }),
+    ).toThrow("Slack subscriber notifier is required");
+  });
 });
 
 describe("bodyFor storm notifications", () => {

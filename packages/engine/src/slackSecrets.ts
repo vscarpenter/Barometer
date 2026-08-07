@@ -11,7 +11,10 @@ export interface SlackWebhookCipher {
 export class KmsSlackWebhookCipher implements SlackWebhookCipher {
   constructor(
     private readonly keyId: string,
-    private readonly client: KMSClient = new KMSClient({}),
+    private readonly client: KMSClient = new KMSClient({
+      region: process.env.AWS_REGION ?? "us-east-1",
+      maxAttempts: 3,
+    }),
   ) {}
 
   async encrypt(webhookUrl: string, teamId: string, channelId: string): Promise<string> {
@@ -51,7 +54,10 @@ export class SecretsManagerSlackSecretProvider implements SlackAppSecretProvider
 
   constructor(
     private readonly secretId: string,
-    private readonly client: SecretsManagerClient = new SecretsManagerClient({}),
+    private readonly client: SecretsManagerClient = new SecretsManagerClient({
+      region: process.env.AWS_REGION ?? "us-east-1",
+      maxAttempts: 3,
+    }),
   ) {}
 
   get(): Promise<SlackAppSecret> {
@@ -72,4 +78,3 @@ export class SecretsManagerSlackSecretProvider implements SlackAppSecretProvider
 function encryptionContext(teamId: string, channelId: string): Record<string, string> {
   return { application: "barometer", teamId, channelId };
 }
-

@@ -8,6 +8,10 @@ import { buildNotifierFromEnv } from "./alerting/notifier.js";
 import { runOnce } from "./run.js";
 import { buildMetrics, METRIC_NAMESPACE } from "./metrics.js";
 import { syncTelegramSubscriptionsSafe } from "./telegramSubscriptions.js";
+import { createSlackApiHandler, type SlackApiEvent, type SlackApiResponse } from "./slackApi.js";
+import { KmsSlackWebhookCipher, SecretsManagerSlackSecretProvider } from "./slackSecrets.js";
+import { DynamoSlackSubscriptionStore } from "./slackSubscriptionStore.js";
+import { SlackSubscribersNotifier } from "./slackSubscribers.js";
 
 /**
  * Lambda entry point (EventBridge Scheduler trigger). Wires the S3 store + SNS
@@ -32,7 +36,10 @@ export async function handler(): Promise<void> {
     const summary = await runOnce({
       adapters,
       store,
-      notifier: buildNotifierFromEnv(process.env, { store }),
+      notifier: buildNotifierFromEnv(process.env, {
+        store,
+        slackSubscribers: publicSlackNotifier(process.env),
+      }),
       now: () => new Date(),
       retentionHours: numEnv("RETENTION_RECENT_HOURS", 48),
       retentionDays: numEnv("RETENTION_ROLLUP_DAYS", 90),
@@ -51,6 +58,32 @@ export async function handler(): Promise<void> {
     log({ event: "run_failed", error: err instanceof Error ? err.message : String(err) });
     throw err; // surface to Lambda -> CloudWatch Errors alarm fires
   }
+}
+
+let cachedSlackApiHandler: ReturnType<typeof createSlackApiHandler> | undefined;
+
+/** HTTP API entry point for public Slack installation and lifecycle callbacks. */
+export async function slackSubscriptionsHandler(event: SlackApiEvent): Promise<SlackApiResponse> {
+  cachedSlackApiHandler ??= createSlackApiHandler({
+    clientId: requireEnv("SLACK_CLIENT_ID"),
+    redirectUri: requireEnv("SLACK_OAUTH_REDIRECT_URI"),
+    publicBaseUrl: requireEnv("SLACK_PUBLIC_BASE_URL"),
+    providerOptions: loadProviders(process.env).map(({ id, displayName }) => ({ id, displayName })),
+    store: new DynamoSlackSubscriptionStore(requireEnv("SLACK_SUBSCRIPTIONS_TABLE")),
+    cipher: new KmsSlackWebhookCipher(requireEnv("SLACK_WEBHOOK_KMS_KEY_ARN")),
+    secrets: new SecretsManagerSlackSecretProvider(requireEnv("SLACK_APP_SECRET_ARN")),
+  });
+  return cachedSlackApiHandler(event);
+}
+
+function publicSlackNotifier(
+  env: Record<string, string | undefined>,
+): SlackSubscribersNotifier | undefined {
+  if (!truthy(env.SLACK_SUBSCRIPTIONS_ENABLED)) return undefined;
+  return new SlackSubscribersNotifier({
+    store: new DynamoSlackSubscriptionStore(requireEnv("SLACK_SUBSCRIPTIONS_TABLE")),
+    cipher: new KmsSlackWebhookCipher(requireEnv("SLACK_WEBHOOK_KMS_KEY_ARN")),
+  });
 }
 
 async function emitMetrics(summary: SummaryFile, durationMs: number): Promise<void> {
@@ -75,6 +108,10 @@ function requireEnv(name: string): string {
 function numEnv(name: string, fallback: number): number {
   const value = Number(process.env[name]);
   return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+function truthy(value: string | undefined): boolean {
+  return value === "1" || value?.toLowerCase() === "true";
 }
 
 function log(fields: Record<string, unknown>): void {

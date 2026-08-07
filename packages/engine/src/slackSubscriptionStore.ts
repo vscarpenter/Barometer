@@ -89,7 +89,10 @@ export class MemorySlackSubscriptionStore implements SlackSubscriptionStore {
 export class DynamoSlackSubscriptionStore implements SlackSubscriptionStore {
   constructor(
     private readonly tableName: string,
-    private readonly client: DynamoDBDocumentClient = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
+    private readonly client: DynamoDBDocumentClient = DynamoDBDocumentClient.from(new DynamoDBClient({
+      region: process.env.AWS_REGION ?? "us-east-1",
+      maxAttempts: 3,
+    }), {
       marshallOptions: { removeUndefinedValues: true },
     }),
   ) {}
@@ -228,4 +231,3 @@ function channelSk(channelId: string): string {
 function subscriptionKey(teamId: string, channelId: string): string {
   return `${teamId}:${channelId}`;
 }
-
