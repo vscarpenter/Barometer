@@ -58,7 +58,13 @@ resource "aws_lambda_function" "engine" {
       var.telegram_subscriptions_enabled ? {
         TELEGRAM_SUBSCRIPTIONS_ENABLED = "true"
         TELEGRAM_BOT_USERNAME          = var.telegram_bot_username
-      } : {}
+      } : {},
+      # Webhook alert channels: each URL is its own opt-in; empty values stay
+      # out of the Lambda environment entirely.
+      var.alert_webhook_url != "" ? { ALERT_WEBHOOK_URL = var.alert_webhook_url } : {},
+      var.alert_webhook_url != "" && var.alert_webhook_secret != "" ? { ALERT_WEBHOOK_SECRET = var.alert_webhook_secret } : {},
+      var.slack_webhook_url != "" ? { SLACK_WEBHOOK_URL = var.slack_webhook_url } : {},
+      var.discord_webhook_url != "" ? { DISCORD_WEBHOOK_URL = var.discord_webhook_url } : {}
     )
   }
 

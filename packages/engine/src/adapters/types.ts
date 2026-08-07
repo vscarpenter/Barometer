@@ -32,7 +32,7 @@ export type RelevanceConfig = z.infer<typeof RelevanceConfigSchema>;
 export const ProviderConfigSchema = z.object({
   id: z.string(),
   displayName: z.string(),
-  type: z.enum(["statuspage", "aws", "azure", "gcp", "custom", "probe"]),
+  type: z.enum(["statuspage", "aws", "azure", "gcp", "slack", "custom", "probe"]),
   url: z.string(), // status domain (statuspage) or full feed URL (bespoke)
   componentFilter: z.array(z.string()).optional(), // watch only specific components
   probe: ProbeConfigSchema.optional(), // required when type === "probe"

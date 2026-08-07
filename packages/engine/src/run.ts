@@ -1,15 +1,20 @@
 import {
   buildOverallReading,
   buildOverallReadings,
+  detectStormFront,
   CurrentFileSchema,
   StateFileSchema,
   RecentFileSchema,
   RollupsFileSchema,
   IncidentsFileSchema,
+  StormsFileSchema,
+  ArchiveIndexFileSchema,
   type ProviderSnapshot,
   type RecentFile,
   type RollupsFile,
   type IncidentsFile,
+  type StormsFile,
+  type ArchiveIndexFile,
   type SummaryFile,
   type StateFile,
 } from "@barometer/types";
@@ -18,19 +23,31 @@ import type { Store } from "./store/types.js";
 import type { Notifier } from "./alerting/notifier.js";
 import { appendRecent, updateRollups } from "./history.js";
 import { updateIncidents } from "./incidents.js";
+import { updateStorms } from "./storms.js";
+import { buildMonthlyArchive, mergeArchiveIndex, monthsToWrite } from "./archive.js";
 import { buildSummary } from "./summary.js";
-import { renderBadgeSvg, renderIncidentsAtom } from "./publicOutputs.js";
+import {
+  renderBadgeSvg,
+  renderIncidentsAtom,
+  renderProviderIncidentsAtom,
+  renderProviderBadgeSvg,
+  shieldForOverall,
+  shieldForProvider,
+} from "./publicOutputs.js";
 import { stepAlerts, type Notification } from "./alerting/machine.js";
 
 const KEYS = {
   current: "status/current.json",
   summary: "status/summary.json",
   badge: "status/badge.svg",
+  shield: "status/shield.json",
   state: "status/state.json",
   recent: "history/recent.json",
   rollups: "history/rollups.json",
   incidents: "history/incidents.json",
   incidentsAtom: "history/incidents.atom",
+  storms: "history/storms.json",
+  archiveIndex: "history/archive/index.json",
 } as const;
 
 const SHORT_CACHE = "max-age=60";
@@ -66,15 +83,30 @@ export async function runOnce(deps: RunDeps): Promise<SummaryFile> {
   await writeCurrent(context.store, snapshots, context.nowIso);
   const history = updateHistoryForMode(inputs, snapshots, context);
   await writeHistory(context.store, history);
+  if (history.shouldWrite) {
+    await writeMonthlyArchive(context.store, history.rollups, context.date, inputs.prevArchiveIndex);
+  }
 
   const summary = buildSummary(snapshots, history.recent, history.rollups, context.nowMs, context.nowIso);
   await context.store.writeJson(KEYS.summary, summary, SHORT_CACHE);
-  await writePublicOutputs(context.store, summary, history);
+  await writePublicOutputs(context.store, summary, history, inputs.previousSnapshots);
 
   const { state, notifications } = stepAlerts(inputs.prevState, snapshots, context.nowIso);
   mergeEtagsIntoState(state, etags);
   await sendNotifications(context.notifier, notifications);
   await context.store.writeJson(KEYS.state, state, SHORT_CACHE);
+
+  // The storm episode log follows the DEBOUNCED state (post-stepAlerts), so it
+  // can never disagree with what was alerted. History tier: skipped in dry-run.
+  if (context.historyMode === "persist") {
+    const storms = updateStorms(
+      inputs.prevStorms,
+      state.storm?.active ?? false,
+      detectStormFront(snapshots),
+      context.nowIso,
+    );
+    await context.store.writeJson(KEYS.storms, storms, SHORT_CACHE);
+  }
 
   return summary;
 }
@@ -114,15 +146,19 @@ interface RunInputs {
   prevRecent: RecentFile;
   prevRollups: RollupsFile;
   prevIncidents: IncidentsFile;
+  prevStorms: StormsFile;
+  prevArchiveIndex: ArchiveIndexFile;
   previousSnapshots: Map<string, ProviderSnapshot>;
 }
 
 async function loadRunInputs(store: Store, nowIso: string): Promise<RunInputs> {
-  const [prevState, prevRecent, prevRollups, prevIncidents, prevCurrent] = await Promise.all([
+  const [prevState, prevRecent, prevRollups, prevIncidents, prevStorms, prevArchiveIndex, prevCurrent] = await Promise.all([
     store.readJson(KEYS.state, StateFileSchema, { providers: {}, updatedAt: nowIso } as StateFile),
     store.readJson(KEYS.recent, RecentFileSchema, { samples: [] }),
     store.readJson(KEYS.rollups, RollupsFileSchema, { days: [] }),
     store.readJson(KEYS.incidents, IncidentsFileSchema, { incidents: [] }),
+    store.readJson(KEYS.storms, StormsFileSchema, { episodes: [] }),
+    store.readJson(KEYS.archiveIndex, ArchiveIndexFileSchema, { months: [] }),
     store.readJson(KEYS.current, CurrentFileSchema.nullable(), null),
   ]);
   return {
@@ -130,6 +166,8 @@ async function loadRunInputs(store: Store, nowIso: string): Promise<RunInputs> {
     prevRecent,
     prevRollups,
     prevIncidents,
+    prevStorms,
+    prevArchiveIndex,
     previousSnapshots: new Map((prevCurrent?.providers ?? []).map((snapshot) => [snapshot.id, snapshot])),
   };
 }
@@ -155,10 +193,17 @@ function updateHistoryForMode(
     };
   }
 
+  const latencies = Object.fromEntries(
+    snapshots.filter((s) => s.latencyMs !== undefined).map((s) => [s.id, s.latencyMs!]),
+  );
   return {
     recent: appendRecent(
       inputs.prevRecent,
-      { t: context.nowIso, s: Object.fromEntries(snapshots.map((s) => [s.id, s.status])) },
+      {
+        t: context.nowIso,
+        s: Object.fromEntries(snapshots.map((s) => [s.id, s.status])),
+        ...(Object.keys(latencies).length > 0 ? { l: latencies } : {}),
+      },
       context.nowMs,
       context.retentionHours,
     ),
@@ -184,8 +229,53 @@ async function writeHistory(store: Store, history: HistoryUpdate): Promise<void>
   await store.writeJson(KEYS.incidents, history.incidents, SHORT_CACHE);
 }
 
-async function writePublicOutputs(store: Store, summary: SummaryFile, history: HistoryUpdate): Promise<void> {
+/**
+ * The permanent climatology tier: freeze this month's daily buckets (and the
+ * just-ended month during its first two days) out of the bounded rollup
+ * window. A month with no measured days is never written or indexed — a fresh
+ * deployment must not claim empty history.
+ */
+async function writeMonthlyArchive(
+  store: Store,
+  rollups: RollupsFile,
+  date: string,
+  prevIndex: ArchiveIndexFile,
+): Promise<void> {
+  const written: string[] = [];
+  for (const month of monthsToWrite(date)) {
+    const file = buildMonthlyArchive(rollups, month);
+    if (file.days.length === 0) continue;
+    await store.writeJson(`history/archive/${month}.json`, file, SHORT_CACHE);
+    written.push(month);
+  }
+  const index = mergeArchiveIndex(prevIndex, written);
+  if (index.months.length !== prevIndex.months.length) {
+    await store.writeJson(KEYS.archiveIndex, index, SHORT_CACHE);
+  }
+}
+
+async function writePublicOutputs(
+  store: Store,
+  summary: SummaryFile,
+  history: HistoryUpdate,
+  previousSnapshots: Map<string, ProviderSnapshot>,
+): Promise<void> {
   await store.writeText(KEYS.badge, renderBadgeSvg(summary), "image/svg+xml", SHORT_CACHE);
+  await store.writeJson(KEYS.shield, shieldForOverall(summary), SHORT_CACHE);
+  // Per-provider embeds depend only on status, so they rewrite on change (or
+  // when there's no previous snapshot to compare — first run, or current.json
+  // unreadable; a redundant rewrite is harmless, a missing badge is not).
+  for (const provider of summary.providers) {
+    const previous = previousSnapshots.get(provider.id);
+    if (previous && previous.status === provider.status) continue;
+    await store.writeText(
+      `status/badge/${provider.id}.svg`,
+      renderProviderBadgeSvg(provider.displayName, provider.status),
+      "image/svg+xml",
+      SHORT_CACHE,
+    );
+    await store.writeJson(`status/shield/${provider.id}.json`, shieldForProvider(provider.displayName, provider.status), SHORT_CACHE);
+  }
   if (history.shouldWrite) {
     await store.writeText(
       KEYS.incidentsAtom,
@@ -193,6 +283,17 @@ async function writePublicOutputs(store: Store, summary: SummaryFile, history: H
       "application/atom+xml",
       SHORT_CACHE,
     );
+    // Per-provider feeds, written every run like the global one, so a feed URL
+    // exists (even empty) the moment a provider is configured — a reader can
+    // subscribe before the first incident. ~17 tiny PUTs per run: cents/month.
+    for (const provider of summary.providers) {
+      await store.writeText(
+        `history/incidents/${provider.id}.atom`,
+        renderProviderIncidentsAtom(history.incidents, provider.id, provider.displayName, summary.generatedAt),
+        "application/atom+xml",
+        SHORT_CACHE,
+      );
+    }
   }
 }
 

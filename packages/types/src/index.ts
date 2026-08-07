@@ -1,5 +1,6 @@
 export * from "./status.js";
 export * from "./availability.js";
+export * from "./storm.js";
 export * from "./region.js";
 export * from "./readings.js";
 export * from "./aggregate.js";

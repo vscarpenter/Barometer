@@ -1,6 +1,6 @@
 # Barometer — Project Context
 
-A serverless internet-health monitor. A scheduled AWS Lambda reads eleven cloud/network/AI and DNS
+A serverless internet-health monitor. A scheduled AWS Lambda reads seventeen cloud/network/AI and DNS
 sources every 5 minutes, normalizes their formats into one schema, writes tiered JSON and public feed
 artifacts to S3, and a vanilla-TS dashboard (CloudFront) answers "is the internet healthy right now?"
 
@@ -77,14 +77,29 @@ Config lives in `infra/terraform.tfvars` (gitignored values: zone id, alert emai
   reading. So non-US-only incidents stay visible but never flip the US reading or alerts. Relevance
   is a third knob (`packages/types/src/readings.ts`, provider config `relevance`): `limited` incidents
   stay visible but do not move the broad headline.
-- **One Statuspage adapter, three bespoke, two probes.** 6 providers (Cloudflare, GitHub, OpenAI,
-  Anthropic, Vercel, DigitalOcean) share one Atlassian-Statuspage adapter (`/api/v2/summary.json`).
-  AWS (Health JSON, **UTF-16BE**), Azure (RSS), and GCP (`incidents.json`) have bespoke adapters.
-  Cloudflare DNS and Google DNS are active DNS-over-HTTPS probes.
+- **One Statuspage adapter, four bespoke, two probes.** 11 providers (Cloudflare, GitHub, OpenAI,
+  Anthropic, Vercel, DigitalOcean, Akamai, Datadog, Netlify, Twilio, Zoom) share one
+  Atlassian-Statuspage adapter (`/api/v2/summary.json`). AWS (Health JSON, **UTF-16BE**), Azure (RSS),
+  GCP (`incidents.json`), and Slack (Status API v2.0.0; notices are informational-only) have bespoke
+  adapters. Cloudflare DNS and Google DNS are active DNS-over-HTTPS probes, and every status-page
+  provider carries a `healthProbe` fallback so a Statuspage-platform outage can't blank a third of the
+  board to unknown.
+- **v1.3.0 capabilities (2026-08-07).** Storm front: ≥3 concurrent down providers = one earned
+  correlation signal (`types/storm.ts`; debounced alert; `history/storms.json`; per-provider alerts NOT
+  suppressed). Climatology: `history/archive/YYYY-MM.json` freezes each month out of the bounded rollup
+  window (never deleted; empty months never written), with report cards on `/archive.html`. Alert
+  channels: generic/Slack/Discord webhooks behind `Notifier` (HMAC option on the generic one), per-provider
+  Atom feeds, `/subscribe <providers>` Telegram filters (storm notices bypass filters). Pressure trends:
+  probe `latencyMs` → `recent.json` `l` map → latency line on DNS tiles. Embeds: per-provider badges +
+  shields.io endpoints (rewritten only on status change) + `/embed.html` (own CloudFront
+  response-headers policy WITHOUT frame-ancestors/X-Frame-Options — the only frameable page).
 - **Provider swaps from the original brief.** Fastly bot-blocks automated polling (403); GitLab runs
   on Status.io not Statuspage (404 on `/api/v2`). Replaced with Vercel + DigitalOcean. Anthropic's
   status moved to `status.claude.com`. Provider list is a one-line change in
   `packages/engine/src/config/providers.ts` (or the `providers_json` Terraform var at runtime).
+  The 2026-08 additions (Akamai, Datadog US1, Netlify, Twilio, Zoom, Slack) follow documented feed
+  formats verified as far as the sandbox allowed (Datadog live-verified); run `bun run dryrun`
+  before the first deploy to live-verify all six.
 - **Parse only what you read.** Adapters validate only the feed fields they actually use, so unrelated
   upstream shape changes don't degrade a provider to unknown. (See hardening insight #1 — this can be
   over-applied; structural fields must stay required.)
@@ -139,6 +154,12 @@ semantics) and sparkline sample-window size (legibility tradeoff).
 ### 1. Other
 
 - Revisit the two skipped hardening items if they ever bite (Azure resolved filter, sparkline window).
+- **Provider-tier knob (watch item).** At 17 providers the worst-case headline moves more often — some
+  vendor is always having a small day. If the set grows past ~20 or the dial reads below Fair too
+  often, add a per-provider tier (core moves the dial; extended shows on tiles but needs ≥2 down or a
+  storm front to move the headline) — the provider-level sibling of the incident `relevance` knob.
+- Live-verify the six 2026-08 provider feeds with `bun run dryrun` before the next deploy (sandbox
+  could not reach most of their domains; Datadog was verified live).
 
 ---
 

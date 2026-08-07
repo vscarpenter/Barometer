@@ -94,3 +94,30 @@ variable "telegram_bot_username" {
   type        = string
   default     = ""
 }
+
+variable "alert_webhook_url" {
+  description = "Optional generic webhook URL that receives every alert as a JSON POST. Empty disables the channel."
+  type        = string
+  default     = ""
+}
+
+variable "alert_webhook_secret" {
+  description = "Optional HMAC secret for the generic webhook; posts then carry X-Barometer-Signature: sha256=<hmac-hex of the body>."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "slack_webhook_url" {
+  description = "Optional Slack incoming-webhook URL that receives alert text. Empty disables the channel."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "discord_webhook_url" {
+  description = "Optional Discord webhook URL that receives alert text. Empty disables the channel."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

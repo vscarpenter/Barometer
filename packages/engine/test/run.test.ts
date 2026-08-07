@@ -6,6 +6,9 @@ import {
   RecentFileSchema,
   RollupsFileSchema,
   IncidentsFileSchema,
+  StormsFileSchema,
+  ArchiveIndexFileSchema,
+  MonthlyArchiveFileSchema,
   buildOverallReading,
   type ProviderSnapshot,
   type StateFile,
@@ -63,6 +66,10 @@ describe("runOnce", () => {
     expect(incidents.incidents[0]).toMatchObject({ key: "good:i", providerId: "good", resolvedAt: null });
     expect(store.readText("status/badge.svg")).toContain("<svg");
     expect(store.readText("history/incidents.atom")).toContain("<feed");
+    // Per-provider feeds exist for every configured provider — even before any
+    // incident — so a reader can subscribe on day one.
+    expect(store.readText("history/incidents/good.atom")).toContain("Barometer incident archive — GOOD");
+    expect(store.readText("history/incidents/bad.atom")).toContain("<feed");
   });
 
   it("fetches every adapter even when there are more adapters than the concurrency cap", async () => {
@@ -166,5 +173,90 @@ describe("runOnce", () => {
     expect(await store.readJson("history/incidents.json", IncidentsFileSchema, null as never)).toBeNull();
     expect(store.readText("status/badge.svg")).toContain("<svg");
     expect(store.readText("history/incidents.atom")).toBeNull();
+    expect(store.readText("history/storms.json")).toBeNull();
+  });
+
+  it("records a storm episode once the debounced storm front opens, and closes it on recovery", async () => {
+    const store = new MemoryStore();
+    const stormy = [okAdapter("a", "major_outage"), okAdapter("b", "degraded"), okAdapter("c", "partial_outage")];
+    const calm = ["a", "b", "c"].map((id) => okAdapter(id, "operational"));
+
+    const deps = (adapters: ProviderAdapter[]): RunDeps => ({ ...baseDeps(adapters, store) });
+    await runOnce(deps(stormy)); // detection 1 — debouncing
+    let storms = await store.readJson("history/storms.json", StormsFileSchema, null as never);
+    expect(storms.episodes).toEqual([]);
+
+    await runOnce(deps(stormy)); // detection 2 — storm opens
+    storms = await store.readJson("history/storms.json", StormsFileSchema, null as never);
+    expect(storms.episodes).toHaveLength(1);
+    expect(storms.episodes[0]).toMatchObject({
+      endedAt: null,
+      peakProvidersDown: 3,
+      providerIds: ["a", "b", "c"],
+    });
+    const summary = await store.readJson("status/summary.json", SummaryFileSchema, null as never);
+    expect(summary.overall.stormFront).toEqual({ providersDown: 3, providerIds: ["a", "b", "c"] });
+
+    await runOnce(deps(calm)); // clear 1 — still open
+    await runOnce(deps(calm)); // clear 2 — closes
+    storms = await store.readJson("history/storms.json", StormsFileSchema, null as never);
+    expect(storms.episodes[0]!.endedAt).toBe(NOW.toISOString());
+  });
+
+  it("freezes the current month into the climatology archive with an index", async () => {
+    const store = new MemoryStore();
+    await runOnce(baseDeps([okAdapter("a", "operational")], store));
+
+    const index = await store.readJson("history/archive/index.json", ArchiveIndexFileSchema, null as never);
+    expect(index.months).toEqual(["2026-06"]);
+    const month = await store.readJson("history/archive/2026-06.json", MonthlyArchiveFileSchema, null as never);
+    expect(month.month).toBe("2026-06");
+    expect(month.days).toHaveLength(1);
+    expect(month.days[0]!.date).toBe("2026-06-25");
+    expect(month.days[0]!.providers["a"]).toEqual({ up: 1, down: 0 });
+  });
+
+  it("writes no climatology archive in current-only mode", async () => {
+    const store = new MemoryStore();
+    await runOnce({ ...baseDeps([okAdapter("a", "operational")], store), historyMode: "current-only" });
+    expect(store.readText("history/archive/index.json")).toBeNull();
+  });
+
+  it("writes the shield endpoint every run and per-provider embeds only on status change", async () => {
+    const store = new MemoryStore();
+    await runOnce(baseDeps([okAdapter("a", "operational")], store)); // first sighting → embeds written
+    expect(store.readText("status/shield.json")).toContain('"schemaVersion":1');
+    expect(store.readText("status/badge/a.svg")).toContain('aria-label="A: Operational"');
+    expect(store.readText("status/shield/a.json")).toContain('"message":"Operational"');
+
+    // Same status next run → per-provider embeds untouched, overall shield rewritten.
+    const writeText = vi.spyOn(store, "writeText");
+    await runOnce(baseDeps([okAdapter("a", "operational")], store));
+    expect(writeText.mock.calls.some(([key]) => key === "status/badge/a.svg")).toBe(false);
+
+    // Status change → rewritten with the new reading.
+    await runOnce(baseDeps([okAdapter("a", "major_outage")], store));
+    expect(store.readText("status/badge/a.svg")).toContain('aria-label="A: Major outage"');
+    expect(store.readText("status/shield/a.json")).toContain('"color":"bf3d37"');
+  });
+
+  it("records probe latency into the recent sample's l map (pressure trend)", async () => {
+    const probeAdapter: ProviderAdapter = {
+      id: "dns",
+      fetchSnapshot: async () => ({
+        id: "dns",
+        displayName: "DNS",
+        status: "operational",
+        activeIncidents: [],
+        checkedAt: NOW.toISOString(),
+        sourceUrl: "https://dns",
+        latencyMs: 42,
+      }),
+    };
+    const store = new MemoryStore();
+    await runOnce(baseDeps([probeAdapter, okAdapter("a", "operational")], store));
+
+    const recent = await store.readJson("history/recent.json", RecentFileSchema, null as never);
+    expect(recent.samples[0]!.l).toEqual({ dns: 42 }); // status-page providers stay out of the map
   });
 });

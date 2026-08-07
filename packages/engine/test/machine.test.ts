@@ -191,3 +191,70 @@ function defaultState() {
     etag: null,
   };
 }
+
+describe("stepAlerts storm front (SPEC — storm rule)", () => {
+  const many = (id: string, status: ProviderSnapshot["status"]): ProviderSnapshot => ({
+    ...snap(status),
+    id,
+    displayName: id.toUpperCase(),
+  });
+  const stormRun = [many("a", "major_outage"), many("b", "degraded"), many("c", "partial_outage"), many("d", "operational")];
+  const calmRun = [many("a", "operational"), many("b", "operational"), many("c", "operational"), many("d", "operational")];
+
+  function thread(runs: ProviderSnapshot[][]): { finalState: StateFile; notesPerStep: Notification[][] } {
+    let state = EMPTY;
+    const notesPerStep: Notification[][] = [];
+    for (const run of runs) {
+      const result = stepAlerts(state, run, NOW);
+      state = result.state;
+      notesPerStep.push(result.notifications);
+    }
+    return { finalState: state, notesPerStep };
+  }
+
+  it("debounces: one storm-front alert on the second consecutive detection, naming the front", () => {
+    const { finalState, notesPerStep } = thread([stormRun, stormRun, stormRun]);
+    const storms = notesPerStep.map((notes) => notes.filter((n) => n.kind === "storm-front"));
+    expect(storms[0]).toEqual([]);
+    expect(storms[1]).toHaveLength(1);
+    expect(storms[2]).toEqual([]); // no re-alert while it persists
+    const note = storms[1]![0]!;
+    expect(note.providers).toEqual(["A", "B", "C"]);
+    expect(note.status).toBe("major_outage"); // worst across the front
+    expect(finalState.storm?.active).toBe(true);
+  });
+
+  it("does not suppress the individual provider alerts (additive context)", () => {
+    const { notesPerStep } = thread([stormRun, stormRun]);
+    const outages = notesPerStep[1]!.filter((n) => n.kind === "outage");
+    expect(outages).toHaveLength(3); // a, b, c each still alert
+  });
+
+  it("a single coincidental detection never alerts", () => {
+    const { finalState, notesPerStep } = thread([stormRun, calmRun, stormRun, calmRun]);
+    expect(notesPerStep.flat().filter((n) => n.kind === "storm-front")).toEqual([]);
+    expect(finalState.storm?.active).toBe(false);
+  });
+
+  it("clears with the same symmetric debounce and sends one storm-clear", () => {
+    const { finalState, notesPerStep } = thread([stormRun, stormRun, calmRun, calmRun]);
+    const clears = notesPerStep.map((notes) => notes.filter((n) => n.kind === "storm-clear"));
+    expect(clears[2]).toEqual([]);
+    expect(clears[3]).toHaveLength(1);
+    expect(finalState.storm?.active).toBe(false);
+  });
+
+  it("unknown providers never count toward a storm (fetch failures can't manufacture one)", () => {
+    const unknowns = [many("a", "unknown"), many("b", "unknown"), many("c", "unknown"), many("d", "major_outage")];
+    const { notesPerStep } = thread([unknowns, unknowns]);
+    expect(notesPerStep.flat().filter((n) => n.kind === "storm-front")).toEqual([]);
+  });
+
+  it("accepts prior state written before the storm field existed", () => {
+    const legacy: StateFile = { providers: {}, updatedAt: NOW }; // no storm key
+    const { state } = stepAlerts(legacy, stormRun, NOW);
+    expect(state.storm).toBeDefined();
+    expect(state.storm!.active).toBe(false);
+    expect(state.storm!.consecutiveCount).toBe(1);
+  });
+});

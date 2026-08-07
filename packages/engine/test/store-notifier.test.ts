@@ -3,6 +3,7 @@ import { z } from "zod";
 import { MemoryStore } from "../src/store/memory.js";
 import { S3Store } from "../src/store/s3.js";
 import {
+  bodyFor,
   buildNotifierFromEnv,
   CompositeNotifier,
   ConsoleNotifier,
@@ -343,5 +344,99 @@ describe("buildNotifierFromEnv", () => {
         TELEGRAM_BOT_TOKEN: "123:secret-token",
       }),
     ).toBeInstanceOf(SnsNotifier);
+  });
+});
+
+describe("bodyFor storm notifications", () => {
+  it("names the front and frames it as a shared-infrastructure event", () => {
+    const body = bodyFor({
+      kind: "storm-front",
+      providerId: "storm-front",
+      displayName: "Storm front",
+      status: "major_outage",
+      providers: ["AWS", "Cloudflare", "GitHub"],
+    });
+    expect(body).toContain("3 providers are down at once");
+    expect(body).toContain("Down: AWS, Cloudflare, GitHub");
+  });
+
+  it("storm-clear reads as an all-clear without claiming full recovery", () => {
+    const body = bodyFor({
+      kind: "storm-clear",
+      providerId: "storm-front",
+      displayName: "Storm front",
+      status: "operational",
+    });
+    expect(body).toContain("cleared");
+    expect(body).toContain("recovering individually");
+  });
+});
+
+describe("TelegramSubscribersNotifier provider filters", () => {
+  async function seededStore(): Promise<MemoryStore> {
+    const store = new MemoryStore();
+    await store.writeJson(
+      "private/telegram-subscribers.json",
+      {
+        nextUpdateId: 10,
+        updatedAt: "2026-08-07T12:00:00.000Z",
+        subscribers: [
+          {
+            chatId: "all",
+            chatType: "private",
+            status: "active",
+            subscribedAt: "2026-08-07T12:00:00.000Z",
+            lastSeenAt: "2026-08-07T12:00:00.000Z",
+          },
+          {
+            chatId: "aws-only",
+            chatType: "private",
+            status: "active",
+            subscribedAt: "2026-08-07T12:00:00.000Z",
+            lastSeenAt: "2026-08-07T12:00:00.000Z",
+            providers: ["aws"],
+          },
+        ],
+      },
+      "no-store",
+    );
+    return store;
+  }
+
+  function telegramFetch() {
+    return vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+      text: async () => "",
+    })) as NonNullable<TelegramNotifierOptions["fetch"]>;
+  }
+
+  it("skips subscribers whose filter excludes the provider", async () => {
+    const fetch = telegramFetch();
+    await new TelegramSubscribersNotifier({ botToken: "123:t", store: await seededStore(), fetch }).send(note); // providerId "a"
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(JSON.parse(vi.mocked(fetch).mock.calls[0]![1].body).chat_id).toBe("all");
+  });
+
+  it("delivers to a filtered subscriber when their provider is the one alerting", async () => {
+    const fetch = telegramFetch();
+    const awsNote: Notification = { ...note, providerId: "aws", displayName: "AWS" };
+    await new TelegramSubscribersNotifier({ botToken: "123:t", store: await seededStore(), fetch }).send(awsNote);
+    const chatIds = vi.mocked(fetch).mock.calls.map((call) => JSON.parse(call[1].body).chat_id);
+    expect(chatIds.sort()).toEqual(["all", "aws-only"]);
+  });
+
+  it("storm-front notices reach every subscriber regardless of filter", async () => {
+    const fetch = telegramFetch();
+    const stormNote: Notification = {
+      kind: "storm-front",
+      providerId: "storm-front",
+      displayName: "Storm front",
+      status: "major_outage",
+      providers: ["AWS", "Cloudflare", "GitHub"],
+    };
+    await new TelegramSubscribersNotifier({ botToken: "123:t", store: await seededStore(), fetch }).send(stormNote);
+    expect(vi.mocked(fetch).mock.calls).toHaveLength(2);
   });
 });

@@ -75,3 +75,28 @@ describe("ProbeAdapter", () => {
     }
   });
 });
+
+describe("probe latency (pressure trend)", () => {
+  it("reports the answer time on any HTTP response", async () => {
+    let t = 100;
+    const deps: AdapterDeps = {
+      fetch: async () => ({ status: 200, body: "{}", etag: null }),
+      now: () => NOW,
+      monotonicMs: () => (t += 23), // start→end = 23ms
+    };
+    const snap = await new ProbeAdapter(config, deps).fetchSnapshot();
+    expect(snap.latencyMs).toBe(23);
+  });
+
+  it("carries no latency when the endpoint is unreachable (a timeout is not an answer time)", async () => {
+    const deps: AdapterDeps = {
+      fetch: async () => {
+        throw new Error("network");
+      },
+      now: () => NOW,
+    };
+    const snap = await new ProbeAdapter(config, deps).fetchSnapshot();
+    expect(snap.latencyMs).toBeUndefined();
+    expect(snap.status).toBe("major_outage");
+  });
+});

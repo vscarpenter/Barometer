@@ -58,6 +58,23 @@ describe("renderHeadline", () => {
   it("omits the offenders line when there are none", () => {
     expect(renderHeadline(overall).querySelector(".reading__offenders")).toBeNull();
   });
+
+  it("shows the storm-front strip when the reading carries one", () => {
+    const stormy: OverallReading = {
+      ...overall,
+      stormFront: { providersDown: 4, providerIds: ["a", "b", "c", "d"] },
+    };
+    const strip = renderHeadline(stormy).querySelector<HTMLElement>(".reading__storm-front");
+    expect(strip).not.toBeNull();
+    expect(strip!.hidden).toBe(false);
+    expect(strip!.textContent).toContain("Storm front: 4 providers down at once");
+  });
+
+  it("keeps the storm-front strip hidden when there is no storm", () => {
+    const strip = renderHeadline(overall).querySelector<HTMLElement>(".reading__storm-front");
+    expect(strip).not.toBeNull();
+    expect(strip!.hidden).toBe(true);
+  });
   it("groups text and gauge so the band can lay out horizontally", () => {
     const text = el.querySelector(".reading__text");
     const gauge = el.querySelector(".reading__gauge");

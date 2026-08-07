@@ -217,6 +217,19 @@ a {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+/* Storm front: the one earned escalation — a bordered strip in the live status
+   color, still text-first (color is never the only signal; the words carry it). */
+.reading__storm-front {
+  margin: var(--space-2) 0 0;
+  padding: 0.35rem 0.65rem;
+  width: fit-content;
+  border: 1.5px solid var(--c);
+  border-radius: var(--radius-pill);
+  color: var(--c);
+  font-size: 0.9rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .reading__dial {
   display: block;
   inline-size: 15rem;
@@ -560,6 +573,74 @@ a {
   display: block;
   inline-size: 100%;
   block-size: 30px;
+}
+/* ── Embed strip (/embed.html): one glance inside an iframe ────────────────── */
+.embed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  font-family: var(--font-sans);
+}
+.embed__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--c, var(--text));
+}
+.embed__word {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.embed__count {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.embed__storm {
+  margin: 0;
+  color: var(--c, var(--text));
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.embed__dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.embed__dot {
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+}
+.embed__link {
+  color: var(--text-faint);
+  font-size: 0.78rem;
+  text-decoration: none;
+  width: fit-content;
+}
+.embed__link:hover {
+  text-decoration: underline;
+}
+
+/* The pressure trend: probe answer time, one quiet line (probes only). */
+.card__latency {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.card__latency-trend {
+  inline-size: 64px;
+  block-size: 14px;
+  flex: none;
+  opacity: 0.7;
 }
 .card__uptime {
   display: grid;
@@ -1021,6 +1102,57 @@ html[data-theme="dark"] .about__diagram--dark {
 /* ── Almanac calendar (/archive.html) ───────────────────────── */
 .almanac {
   margin-block-end: var(--space-6);
+}
+/* ── Climatology: the permanent record's report-card table ─────────────────── */
+.climatology {
+  margin-block-end: var(--space-6);
+}
+.climatology__title {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.climatology__lede {
+  margin: 0 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+.climatology__scroll {
+  /* Seven columns exceed narrow viewports; scroll the table, never the page. */
+  overflow-x: auto;
+  padding-block-end: 2px;
+}
+.climatology__table {
+  border-collapse: collapse;
+  min-inline-size: 100%;
+  font-size: 0.9rem;
+}
+.climatology__table th,
+.climatology__table td {
+  padding: 0.45rem 0.75rem;
+  text-align: left;
+  white-space: nowrap;
+  border-block-end: 1px solid var(--border);
+}
+.climatology__table thead th {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.climatology__table tbody th {
+  font-weight: 600;
+}
+.climatology__table td {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.climatology__note {
+  margin: var(--space-2) 0 0;
+  color: var(--text-faint);
+  font-size: 0.8rem;
 }
 .almanac__title {
   margin: 0 0 var(--space-2);

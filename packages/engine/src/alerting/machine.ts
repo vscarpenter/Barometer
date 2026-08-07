@@ -1,10 +1,14 @@
 import {
   classify,
   isUsRelevant,
+  detectStormFront,
+  overallStatus,
   type ProviderSnapshot,
   type ProviderStatus,
   type StateFile,
   type ProviderAlertState,
+  type StormAlertState,
+  type StormFront,
 } from "@barometer/types";
 
 /**
@@ -17,12 +21,14 @@ import {
  */
 
 export interface Notification {
-  kind: "outage" | "recovery";
+  kind: "outage" | "recovery" | "storm-front" | "storm-clear";
   providerId: string;
   displayName: string;
   status: ProviderStatus;
   incidentTitle?: string;
   incidentUrl?: string;
+  /** Display names of the providers in the front (storm kinds only). */
+  providers?: string[];
 }
 
 const DEFAULT_THRESHOLD = 2;
@@ -58,7 +64,10 @@ export function stepAlerts(
     if (notification) notifications.push(notification);
   }
 
-  return { state: { providers, updatedAt: nowIso }, notifications };
+  const storm = stepStorm(prev.storm, snapshots, nowIso, threshold);
+  if (storm.notification) notifications.push(storm.notification);
+
+  return { state: { providers, storm: storm.state, updatedAt: nowIso }, notifications };
 }
 
 function step(
@@ -113,6 +122,69 @@ function step(
 function resetStreak(state: ProviderAlertState): void {
   state.pendingStatus = null;
   state.consecutiveCount = 0;
+}
+
+function defaultStormState(nowIso: string): StormAlertState {
+  return { active: false, pendingActive: null, consecutiveCount: 0, lastTransitionAt: nowIso };
+}
+
+/**
+ * Storm-front debounce: the provider debounce applied to the correlation rule
+ * (types/storm.ts). Detection must hold for `threshold` consecutive runs to
+ * open the front, and stay absent for the same count to clear it, so one
+ * coincidental run of simultaneous blips alerts nobody. Per-provider alerts
+ * are NOT suppressed while a front is active — the storm notification is
+ * additive context; suppression could orphan a provider's recovery notice.
+ */
+function stepStorm(
+  before: StormAlertState | undefined,
+  snapshots: ProviderSnapshot[],
+  nowIso: string,
+  threshold: number,
+): { state: StormAlertState; notification: Notification | null } {
+  const state: StormAlertState = { ...(before ?? defaultStormState(nowIso)) };
+  const detection = detectStormFront(snapshots);
+  const incoming = detection !== null;
+
+  if (incoming === state.active) {
+    state.pendingActive = null;
+    state.consecutiveCount = 0;
+    return { state, notification: null };
+  }
+
+  state.consecutiveCount = state.pendingActive === incoming ? state.consecutiveCount + 1 : 1;
+  state.pendingActive = incoming;
+  if (state.consecutiveCount < threshold) return { state, notification: null };
+
+  state.active = incoming;
+  state.pendingActive = null;
+  state.consecutiveCount = 0;
+  state.lastTransitionAt = nowIso;
+  return {
+    state,
+    notification: incoming ? stormFront(detection!, snapshots) : stormClear(),
+  };
+}
+
+function stormFront(detection: StormFront, snapshots: ProviderSnapshot[]): Notification {
+  const byId = new Map(snapshots.map((snap) => [snap.id, snap]));
+  const front = detection.providerIds.map((id) => byId.get(id)).filter((snap): snap is ProviderSnapshot => Boolean(snap));
+  return {
+    kind: "storm-front",
+    providerId: "storm-front",
+    displayName: "Storm front",
+    status: overallStatus(front.map((snap) => snap.status)),
+    providers: front.map((snap) => snap.displayName),
+  };
+}
+
+function stormClear(): Notification {
+  return {
+    kind: "storm-clear",
+    providerId: "storm-front",
+    displayName: "Storm front",
+    status: "operational",
+  };
 }
 
 function outage(snap: ProviderSnapshot): Notification {

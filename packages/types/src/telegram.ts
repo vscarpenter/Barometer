@@ -13,6 +13,8 @@ export const TelegramSubscriberSchema = z.object({
   subscribedAt: z.string(),
   lastSeenAt: z.string(),
   unsubscribedAt: z.string().nullable().optional(),
+  /** Provider-id filter from `/subscribe aws cloudflare`; absent = all providers. */
+  providers: z.array(z.string()).optional(),
   firstName: z.string().optional(),
   lastName: z.string().optional(),
   username: z.string().optional(),

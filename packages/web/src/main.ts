@@ -135,6 +135,15 @@ function recentFor(id: string): ProviderStatus[] {
     .filter((s): s is ProviderStatus => Boolean(s));
 }
 
+/** Probe answer times over the sparkline window (empty for status-page providers). */
+function latencyFor(id: string): number[] {
+  if (!recent) return [];
+  return recent.samples
+    .slice(-SPARK_SAMPLES)
+    .map((sample) => sample.l?.[id])
+    .filter((value): value is number => typeof value === "number");
+}
+
 function render(): void {
   if (!summary) {
     setMastheadStatus("unknown");
@@ -175,7 +184,7 @@ function render(): void {
     const visible = problemsOnly && problems.length ? problems : all;
     gridSlot.replaceChildren(
       ...(visible.length
-        ? visible.map((p) => renderCard(p, recentFor(p.id), openDialogFor, prefs.scope))
+        ? visible.map((p) => renderCard(p, recentFor(p.id), openDialogFor, prefs.scope, latencyFor(p.id)))
         : [stateMessage(prefs.stackMode === "stack" ? "No providers selected." : "No providers configured.")]),
     );
     const pending = pendingWindowLabels(summary.providers.map((p) => p.uptime));

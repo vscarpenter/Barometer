@@ -19,11 +19,16 @@ EventBridge Scheduler (every 5 min)
      /status/current.json   latest snapshot            (cache 60s)
      /status/summary.json   headline + uptime windows  (cache 60s)  ← the dashboard polls this
      /status/badge.svg      embeddable status badge    (cache 60s)
+     /status/badge/<id>.svg  per-provider badges        (cache 60s)
+     /status/shield*.json   shields.io endpoints       (cache 60s)
      /status/state.json     alert state machine        (internal)
-     /history/recent.json   last 48h @ 5-min           (cache 60s)  ← sparklines
+     /history/recent.json   last 48h @ 5-min + probe latency (cache 60s) ← sparklines
      /history/rollups.json  daily uptime, last 90d      (cache 60s)
      /history/incidents.json bounded incident archive   (cache 60s)
      /history/incidents.atom recent incident feed       (cache 60s)
+     /history/incidents/<id>.atom per-provider feeds    (cache 60s)
+     /history/storms.json   storm-front episode log     (cache 60s)
+     /history/archive/…     permanent monthly climatology (cache 60s)
      /app/…                 built frontend, hashed     (immutable)
         │
         ▼
@@ -62,8 +67,9 @@ Four pages, served from the `/app` prefix and sharing one footer (**Home · Arch
 - **`/` — the dashboard.** The live product: the overall reading, per-provider cards, sparklines, and
   uptime windows, polling `summary.json` every 60s. It includes a US/global scope toggle and an optional
   client-side "My stack" provider filter.
-- **`/archive.html` — the incident archive.** Searchable active and resolved incidents from
-  `history/incidents.json`, including region/relevance tags and safe upstream links.
+- **`/archive.html` — the incident archive.** The Almanac calendar (90 days of internet weather), the
+  Climatology report cards (per-provider uptime over the permanent monthly archive), and searchable active
+  and resolved incidents from `history/incidents.json`, including region/relevance tags and safe upstream links.
 - **`/subscribe.html` — Telegram alert signup.** Public self-serve flow that reads
   `status/telegram-subscribe.json` and links visitors to the configured Telegram bot.
 - **`/about.html` — the live About page.** What Barometer is and how it works, and doubles as the project
@@ -73,19 +79,23 @@ Four pages, served from the `/app` prefix and sharing one footer (**Home · Arch
 `/landing.html` is a meta-refresh redirect to `/about.html` — a stub kept so any stale link still resolves.
 (A standalone marketing "Overview" page was merged into About; see the design note in [`CLAUDE.md`](./CLAUDE.md).)
 
-## Providers (11 monitored sources)
+## Providers (17 monitored sources)
 
-AWS · Microsoft Azure · Google Cloud · Cloudflare · GitHub · OpenAI · Anthropic · Vercel · DigitalOcean.
+AWS · Microsoft Azure · Google Cloud · Cloudflare · GitHub · OpenAI · Anthropic · Vercel · DigitalOcean ·
+Akamai · Datadog · Netlify · Twilio · Zoom · Slack.
 Cloudflare DNS (1.1.1.1) · Google DNS (8.8.8.8).
 
-Six run on Atlassian Statuspage and share one parametrized adapter; AWS, Azure, and GCP have bespoke adapters
-(AWS Health JSON — UTF‑16BE; Azure RSS; GCP incidents JSON). Two DNS resolvers use active DNS-over-HTTPS probes.
-The list is a one-line change in
+Eleven run on Atlassian Statuspage and share one parametrized adapter; AWS, Azure, GCP, and Slack have
+bespoke adapters (AWS Health JSON — UTF‑16BE; Azure RSS; GCP incidents JSON; Slack Status API v2.0.0). Two
+DNS resolvers use active DNS-over-HTTPS probes. Every status-page provider also carries a `healthProbe` —
+a canonical service endpoint checked only when its status feed is unreachable, so a real outage reads as an
+honest `major_outage` instead of an excluded `unknown` (and a Statuspage-platform outage can't blank six
+tiles at once). The list is a one-line change in
 `packages/engine/src/config/providers.ts`. (The original brief listed Fastly and GitLab; Fastly bot-blocks
 automated polling and GitLab runs on Status.io rather than Statuspage, so they were swapped for Vercel and
 DigitalOcean. Anthropic's status now lives at `status.claude.com`.)
 
-## Availability rule
+## Availability rule & storm fronts
 
 Uptime math, alerting, and the overall reading all use one classification:
 
@@ -101,16 +111,30 @@ The default dashboard is US-scoped, with a global toggle. Narrow product/workspa
 `limited`, so they stay visible without moving the broad internet reading. The shared rules live in
 `packages/types/src/availability.ts` and `packages/types/src/readings.ts`.
 
+**Storm fronts:** when **3 or more providers are down at once**, that's one shared-infrastructure event, not
+coincidence. The reading carries a `stormFront` marker (rendered as an earned strip under the headline), one
+debounced storm-front alert goes out alongside the per-provider alerts, and the episode is logged to
+`history/storms.json`. `maintenance`/`unknown` never count toward a storm, so Barometer's own fetch failures
+can't manufacture one. The rule lives in `packages/types/src/storm.ts`.
+
 ## Public outputs
 
 Static consumers do not need to scrape the page:
 
 | Endpoint | Purpose |
 |---|---|
-| `/status/summary.json` | Dashboard contract: overall readings, providers, active incidents, uptime windows. |
-| `/status/badge.svg` | Embeddable status badge for READMEs and dashboards. |
+| `/status/summary.json` | Dashboard contract: overall readings (incl. storm fronts), providers, active incidents, uptime windows. |
+| `/status/badge.svg` | Embeddable overall status badge for READMEs and dashboards. |
+| `/status/badge/<id>.svg` | Per-provider badges (e.g. `/status/badge/github.svg`). |
+| `/status/shield.json` | [shields.io endpoint](https://shields.io/badges/endpoint-badge) payload for a restyleable overall badge. |
+| `/status/shield/<id>.json` | Per-provider shields.io endpoint payloads. |
+| `/embed.html` | Iframe-able live strip (`?theme=light\|dark\|auto`) — the one page served without frame restrictions. |
 | `/history/incidents.json` | Bounded active/resolved incident archive. |
 | `/history/incidents.atom` | Recent incident feed for feed readers and automations. |
+| `/history/incidents/<id>.atom` | Per-provider incident feeds. |
+| `/history/storms.json` | Bounded log of storm-front episodes. |
+| `/history/archive/index.json` | Months available in the permanent climatology archive. |
+| `/history/archive/<YYYY-MM>.json` | One frozen month of daily uptime buckets — never deleted. |
 
 ## Repository
 
@@ -156,6 +180,10 @@ All tunables are Terraform variables (see [`infra/variables.tf`](./infra/variabl
 | `telegram_disable_notification` | `false` | Send Telegram alerts silently |
 | `telegram_subscriptions_enabled` | `false` | Enable the public `/subscribe.html` Telegram signup flow |
 | `telegram_bot_username` | `""` | Public bot username used by the subscribe page |
+| `alert_webhook_url` | `""` | Generic JSON webhook that receives every alert |
+| `alert_webhook_secret` | `""` | Optional HMAC secret → `X-Barometer-Signature` on webhook posts |
+| `slack_webhook_url` | `""` | Slack incoming webhook for alert delivery |
+| `discord_webhook_url` | `""` | Discord webhook for alert delivery |
 | `bucket_name` | `barometer-data` | S3 bucket (names are globally unique — change this) |
 | `name_prefix` | `barometer` | Prefix for resource names |
 
@@ -210,14 +238,27 @@ S3 writes, minimal CloudFront traffic, and SNS within the free tier.
 Alerts fire on **state transitions only**, never repeatedly while a provider stays down. A new status must
 persist for 2 consecutive checks (debounce) before it triggers; recovery requires 2 consecutive operational
 checks. `maintenance` and `unknown` are "hold" states — they never alert and never count as recovery, so
-planned work and transient fetch failures generate no noise. SNS email is always configured. Telegram owner
-delivery can be enabled by setting `telegram_enabled = true`, `telegram_bot_token`, and `telegram_chat_id`.
+planned work and transient fetch failures generate no noise. Storm fronts (≥3 providers down at once) get the
+same 2-sample debounce and produce one consolidated storm-front/storm-clear notification in addition to the
+per-provider alerts.
+
+**Channels** (SNS email always; the rest are per-URL opt-ins behind the same `Notifier` seam):
+
+- **SNS email** — always configured (`alert_email`).
+- **Generic webhook** — `alert_webhook_url` receives every alert as JSON
+  (`{event, providerId, displayName, status, incidentTitle?, incidentUrl?, providers?, sentAt}`); set
+  `alert_webhook_secret` and posts carry `X-Barometer-Signature: sha256=<hmac-hex of the body>`.
+- **Slack / Discord** — `slack_webhook_url` / `discord_webhook_url` incoming webhooks get the alert text.
+- **Telegram** — owner delivery via `telegram_enabled = true`, `telegram_bot_token`, and `telegram_chat_id`.
+
 Public Telegram signup can be enabled with `telegram_subscriptions_enabled = true`, the same
 `telegram_bot_token`, and `telegram_bot_username`. The Lambda polls Telegram updates every run, stores active
 chat ids privately under `private/telegram-subscribers.json`, and publishes only non-secret signup metadata to
-`status/telegram-subscribe.json`. Do not configure a Telegram webhook for the bot while this long-polling flow is
+`status/telegram-subscribe.json`. Subscribers can scope alerts to their stack — `/subscribe aws cloudflare`
+stores a per-chat provider filter (bare `/subscribe` restores everything; storm-front notices always reach
+everyone). Do not configure a Telegram webhook for the bot while this long-polling flow is
 enabled. `terraform.tfvars` is gitignored, but Terraform state will still contain the Lambda environment value;
-move the token to SSM/Secrets Manager if this grows beyond a single-owner deployment.
+move the tokens/secrets to SSM/Secrets Manager if this grows beyond a single-owner deployment.
 
 ## License
 

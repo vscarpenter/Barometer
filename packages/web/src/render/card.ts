@@ -3,6 +3,7 @@ import { incidentCountsForScope } from "@barometer/types";
 import { el } from "./dom.js";
 import { statusLabel, makeStatusIcon } from "./status.js";
 import { renderSparkline } from "./sparkline.js";
+import { renderLatencyLine } from "./latency.js";
 import { incidentTitle, incidentTag } from "./incident.js";
 import { renderUptimeWindows } from "./uptimeWindows.js";
 
@@ -12,6 +13,7 @@ export function renderCard(
   recent: ProviderStatus[],
   onOpen?: (provider: SummaryProvider) => void,
   scope: ReadingScope = "us",
+  latency: number[] = [],
 ): HTMLElement {
   const interactive = Boolean(onOpen);
   const card = el("article", "card");
@@ -70,6 +72,9 @@ export function renderCard(
   }
 
   card.appendChild(renderSparkline(recent));
+  // The pressure trend — only probe providers carry latency samples.
+  const latencyLine = renderLatencyLine(latency);
+  if (latencyLine) card.appendChild(latencyLine);
   card.appendChild(renderUptimeWindows(provider.uptime));
 
   return card;

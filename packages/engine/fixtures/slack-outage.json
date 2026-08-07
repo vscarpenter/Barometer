@@ -1,0 +1,18 @@
+{
+  "status": "active",
+  "date_created": "2026-08-07T11:02:00-05:00",
+  "date_updated": "2026-08-07T11:15:00-05:00",
+  "active_incidents": [
+    {
+      "id": 1550,
+      "date_created": "2026-08-07T11:02:00-05:00",
+      "date_updated": "2026-08-07T11:15:00-05:00",
+      "title": "Slack is unavailable for all users",
+      "type": "outage",
+      "status": "active",
+      "url": "https://slack-status.com/2026-08/aa3eec0e08ef4834",
+      "services": ["Login/SSO", "Messaging", "Connectivity"],
+      "notes": []
+    }
+  ]
+}

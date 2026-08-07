@@ -52,13 +52,15 @@ export class ProbeAdapter implements ProviderAdapter {
       });
       const elapsed = clock() - start;
       const { status, reason } = classifyProbe(res.status, elapsed, this.probe.degradedMs);
-      return this.snapshot(status, reason);
+      // Any HTTP answer is a real answer time (the pressure trend); a network
+      // failure is not one, so the unreachable branch carries no latency.
+      return this.snapshot(status, reason, elapsed);
     } catch {
       return this.snapshot("major_outage", "Endpoint unreachable");
     }
   }
 
-  private snapshot(status: ProviderStatus, reason: string | null): ProviderSnapshot {
+  private snapshot(status: ProviderStatus, reason: string | null, latencyMs?: number): ProviderSnapshot {
     const incidents: Incident[] =
       status === "operational" || reason === null
         ? []
@@ -80,6 +82,7 @@ export class ProbeAdapter implements ProviderAdapter {
       activeIncidents: incidents,
       checkedAt: this.deps.now(),
       sourceUrl: this.probe.url,
+      ...(latencyMs !== undefined ? { latencyMs } : {}),
     };
   }
 }

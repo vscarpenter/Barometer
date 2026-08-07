@@ -42,6 +42,8 @@ aws s3 cp packages/web/dist/subscribe.html "s3://${BUCKET}/app/subscribe.html" \
 # immutable copy of the old full page keeps serving from the edge/browser cache.
 aws s3 cp packages/web/dist/landing.html "s3://${BUCKET}/app/landing.html" \
   --content-type "text/html" --cache-control "no-cache"
+aws s3 cp packages/web/dist/embed.html "s3://${BUCKET}/app/embed.html" \
+  --content-type "text/html" --cache-control "no-cache"
 
 # Force the edge to drop the cached entry points right away. Hashed assets are
 # immutable (a new build emits new filenames), so only the mutable HTML needs
@@ -50,9 +52,9 @@ echo "==> Invalidating CloudFront cache for the entry points"
 DISTRIBUTION_ID="$(terraform_infra output -raw distribution_id)"
 INVALIDATION_ID="$(aws cloudfront create-invalidation \
   --distribution-id "${DISTRIBUTION_ID}" \
-  --paths "/" "/index.html" "/archive.html" "/subscribe.html" "/about.html" "/landing.html" \
+  --paths "/" "/index.html" "/archive.html" "/subscribe.html" "/about.html" "/landing.html" "/embed.html" \
   --query "Invalidation.Id" --output text)"
-echo "    Created invalidation ${INVALIDATION_ID} (paths: / /index.html /archive.html /subscribe.html /about.html /landing.html)"
+echo "    Created invalidation ${INVALIDATION_ID} (paths: / /index.html /archive.html /subscribe.html /about.html /landing.html /embed.html)"
 
 echo "==> Done."
 echo "    1. Confirm the SNS subscription email sent to your alert_email."

@@ -319,3 +319,51 @@ describe("syncTelegramSubscriptionsSafe", () => {
     spy.mockRestore();
   });
 });
+
+describe("applyTelegramUpdates provider filters", () => {
+  const registry = { nextUpdateId: null, updatedAt: NOW, subscribers: [] };
+  const providerIds = ["aws", "cloudflare", "github"];
+
+  function subscribeMessage(text: string) {
+    return [
+      {
+        update_id: 1,
+        message: {
+          message_id: 1,
+          chat: { id: 42, type: "private" as const, first_name: "Ada" },
+          text,
+        },
+      },
+    ];
+  }
+
+  it("stores a provider filter from /subscribe with args (comma or space separated)", () => {
+    const result = applyTelegramUpdates(registry, subscribeMessage("/subscribe aws, Cloudflare"), NOW, "BarometerBot", providerIds);
+    expect(result.registry.subscribers[0]!.providers).toEqual(["aws", "cloudflare"]);
+    expect(result.confirmations[0]!.text).toContain("for: aws, cloudflare");
+    expect(result.confirmations[0]!.text).toContain("Storm-front notices");
+  });
+
+  it("names unknown providers in the confirmation and keeps only the valid ones", () => {
+    const result = applyTelegramUpdates(registry, subscribeMessage("/subscribe aws nope"), NOW, "BarometerBot", providerIds);
+    expect(result.registry.subscribers[0]!.providers).toEqual(["aws"]);
+    expect(result.confirmations[0]!.text).toContain("Ignored unknown providers: nope");
+  });
+
+  it("all-unknown args fall back to a full subscription and list what's available", () => {
+    const result = applyTelegramUpdates(registry, subscribeMessage("/subscribe nope1 nope2"), NOW, "BarometerBot", providerIds);
+    expect(result.registry.subscribers[0]!.providers).toBeUndefined();
+    expect(result.confirmations[0]!.text).toContain("Available: aws, cloudflare, github");
+  });
+
+  it("a bare /subscribe resets an existing filter to everything", () => {
+    const first = applyTelegramUpdates(registry, subscribeMessage("/subscribe aws"), NOW, "BarometerBot", providerIds);
+    const second = applyTelegramUpdates(first.registry, subscribeMessage("/subscribe"), NOW, "BarometerBot", providerIds);
+    expect(second.registry.subscribers[0]!.providers).toBeUndefined();
+  });
+
+  it("registry entries with filters round-trip the schema", () => {
+    const result = applyTelegramUpdates(registry, subscribeMessage("/subscribe aws"), NOW, "BarometerBot", providerIds);
+    expect(() => TelegramSubscribersFileSchema.parse(result.registry)).not.toThrow();
+  });
+});
