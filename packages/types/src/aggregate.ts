@@ -1,6 +1,7 @@
 import type { ProviderStatus, ProviderSnapshot, OverallReading } from "./status.js";
 import { classify } from "./availability.js";
 import { statusForScope } from "./readings.js";
+import { detectStormFront } from "./storm.js";
 import type { ReadingScope } from "./status.js";
 
 /**
@@ -53,12 +54,14 @@ export function buildOverallReading(
   scope: ReadingScope = "us",
 ): OverallReading {
   const status = overallStatus(snapshots.map((s) => statusForScope(s, scope)));
+  const stormFront = detectStormFront(snapshots, scope);
   return {
     status,
     label: weatherLabel(status),
     providersOperational: snapshots.filter((s) => statusForScope(s, scope) === "operational").length,
     providersTotal: snapshots.length,
     generatedAt,
+    ...(stormFront ? { stormFront } : {}),
   };
 }
 

@@ -217,6 +217,19 @@ a {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+/* Storm front: the one earned escalation — a bordered strip in the live status
+   color, still text-first (color is never the only signal; the words carry it). */
+.reading__storm-front {
+  margin: var(--space-2) 0 0;
+  padding: 0.35rem 0.65rem;
+  width: fit-content;
+  border: 1.5px solid var(--c);
+  border-radius: var(--radius-pill);
+  color: var(--c);
+  font-size: 0.9rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .reading__dial {
   display: block;
   inline-size: 15rem;

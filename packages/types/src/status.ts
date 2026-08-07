@@ -54,11 +54,23 @@ export const ProviderSnapshotSchema = z.object({
 });
 export type ProviderSnapshot = z.infer<typeof ProviderSnapshotSchema>;
 
+/**
+ * A storm front: several providers down at once — usually one shared-
+ * infrastructure event, not coincidence. Detection lives in storm.ts; the
+ * shape lives here because OverallReading carries it. Absent = no storm.
+ */
+export const StormFrontSchema = z.object({
+  providersDown: z.number(),
+  providerIds: z.array(z.string()),
+});
+export type StormFront = z.infer<typeof StormFrontSchema>;
+
 export const OverallReadingSchema = z.object({
   status: ProviderStatusSchema,
   label: z.string(), // barometer-themed presentation label
   providersOperational: z.number(),
   providersTotal: z.number(),
   generatedAt: z.string(), // ISO 8601
+  stormFront: StormFrontSchema.optional(), // present only while detected (see storm.ts)
 });
 export type OverallReading = z.infer<typeof OverallReadingSchema>;

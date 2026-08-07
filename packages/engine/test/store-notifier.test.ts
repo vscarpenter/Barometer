@@ -3,6 +3,7 @@ import { z } from "zod";
 import { MemoryStore } from "../src/store/memory.js";
 import { S3Store } from "../src/store/s3.js";
 import {
+  bodyFor,
   buildNotifierFromEnv,
   CompositeNotifier,
   ConsoleNotifier,
@@ -343,5 +344,30 @@ describe("buildNotifierFromEnv", () => {
         TELEGRAM_BOT_TOKEN: "123:secret-token",
       }),
     ).toBeInstanceOf(SnsNotifier);
+  });
+});
+
+describe("bodyFor storm notifications", () => {
+  it("names the front and frames it as a shared-infrastructure event", () => {
+    const body = bodyFor({
+      kind: "storm-front",
+      providerId: "storm-front",
+      displayName: "Storm front",
+      status: "major_outage",
+      providers: ["AWS", "Cloudflare", "GitHub"],
+    });
+    expect(body).toContain("3 providers are down at once");
+    expect(body).toContain("Down: AWS, Cloudflare, GitHub");
+  });
+
+  it("storm-clear reads as an all-clear without claiming full recovery", () => {
+    const body = bodyFor({
+      kind: "storm-clear",
+      providerId: "storm-front",
+      displayName: "Storm front",
+      status: "operational",
+    });
+    expect(body).toContain("cleared");
+    expect(body).toContain("recovering individually");
   });
 });

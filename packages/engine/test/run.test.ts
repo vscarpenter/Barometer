@@ -6,6 +6,7 @@ import {
   RecentFileSchema,
   RollupsFileSchema,
   IncidentsFileSchema,
+  StormsFileSchema,
   buildOverallReading,
   type ProviderSnapshot,
   type StateFile,
@@ -166,5 +167,33 @@ describe("runOnce", () => {
     expect(await store.readJson("history/incidents.json", IncidentsFileSchema, null as never)).toBeNull();
     expect(store.readText("status/badge.svg")).toContain("<svg");
     expect(store.readText("history/incidents.atom")).toBeNull();
+    expect(store.readText("history/storms.json")).toBeNull();
+  });
+
+  it("records a storm episode once the debounced storm front opens, and closes it on recovery", async () => {
+    const store = new MemoryStore();
+    const stormy = [okAdapter("a", "major_outage"), okAdapter("b", "degraded"), okAdapter("c", "partial_outage")];
+    const calm = ["a", "b", "c"].map((id) => okAdapter(id, "operational"));
+
+    const deps = (adapters: ProviderAdapter[]): RunDeps => ({ ...baseDeps(adapters, store) });
+    await runOnce(deps(stormy)); // detection 1 — debouncing
+    let storms = await store.readJson("history/storms.json", StormsFileSchema, null as never);
+    expect(storms.episodes).toEqual([]);
+
+    await runOnce(deps(stormy)); // detection 2 — storm opens
+    storms = await store.readJson("history/storms.json", StormsFileSchema, null as never);
+    expect(storms.episodes).toHaveLength(1);
+    expect(storms.episodes[0]).toMatchObject({
+      endedAt: null,
+      peakProvidersDown: 3,
+      providerIds: ["a", "b", "c"],
+    });
+    const summary = await store.readJson("status/summary.json", SummaryFileSchema, null as never);
+    expect(summary.overall.stormFront).toEqual({ providersDown: 3, providerIds: ["a", "b", "c"] });
+
+    await runOnce(deps(calm)); // clear 1 — still open
+    await runOnce(deps(calm)); // clear 2 — closes
+    storms = await store.readJson("history/storms.json", StormsFileSchema, null as never);
+    expect(storms.episodes[0]!.endedAt).toBe(NOW.toISOString());
   });
 });

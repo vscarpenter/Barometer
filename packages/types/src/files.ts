@@ -44,8 +44,20 @@ export const ProviderAlertStateSchema = z.object({
 });
 export type ProviderAlertState = z.infer<typeof ProviderAlertStateSchema>;
 
+/** Storm-front debounce state — the same 2-sample symmetric rule as providers,
+ *  applied to "≥ threshold providers down at once" (storm.ts). Optional so
+ *  state.json written before this feature still validates. */
+export const StormAlertStateSchema = z.object({
+  active: z.boolean(),
+  pendingActive: z.boolean().nullable(), // the state the current streak argues for
+  consecutiveCount: z.number(),
+  lastTransitionAt: z.string(),
+});
+export type StormAlertState = z.infer<typeof StormAlertStateSchema>;
+
 export const StateFileSchema = z.object({
   providers: z.record(z.string(), ProviderAlertStateSchema),
+  storm: StormAlertStateSchema.optional(),
   updatedAt: z.string(),
 });
 export type StateFile = z.infer<typeof StateFileSchema>;
@@ -73,3 +85,33 @@ export const RollupsFileSchema = z.object({
   days: z.array(DayBucketSchema),
 });
 export type RollupsFile = z.infer<typeof RollupsFileSchema>;
+
+// /history/storms.json — bounded log of storm-front episodes (chronological;
+// the last entry may be ongoing). Driven by the debounced storm alert state,
+// so the log can never disagree with what was alerted.
+export const StormEpisodeSchema = z.object({
+  startedAt: z.string(), // ISO — when the debounced storm became active
+  endedAt: z.string().nullable(), // ISO when it cleared; null = ongoing
+  peakProvidersDown: z.number(), // most providers seen down at once during the episode
+  providerIds: z.array(z.string()), // every provider that was part of the front
+});
+export type StormEpisode = z.infer<typeof StormEpisodeSchema>;
+
+export const StormsFileSchema = z.object({
+  episodes: z.array(StormEpisodeSchema),
+});
+export type StormsFile = z.infer<typeof StormsFileSchema>;
+
+// /history/archive/YYYY-MM.json — one frozen month of daily buckets (the
+// permanent climatology tier; rollups.json stays the bounded fast tier).
+export const MonthlyArchiveFileSchema = z.object({
+  month: z.string(), // YYYY-MM
+  days: z.array(DayBucketSchema),
+});
+export type MonthlyArchiveFile = z.infer<typeof MonthlyArchiveFileSchema>;
+
+// /history/archive/index.json — which months exist, oldest first.
+export const ArchiveIndexFileSchema = z.object({
+  months: z.array(z.string()),
+});
+export type ArchiveIndexFile = z.infer<typeof ArchiveIndexFileSchema>;

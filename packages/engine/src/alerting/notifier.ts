@@ -11,13 +11,27 @@ export interface Notifier {
 
 function subjectFor(n: Notification): string {
   const text =
-    n.kind === "outage"
-      ? `[Barometer] ${n.displayName}: ${n.status}`
-      : `[Barometer] ${n.displayName} recovered`;
+    n.kind === "storm-front"
+      ? `[Barometer] Storm front: ${n.providers?.length ?? 0} providers down at once`
+      : n.kind === "storm-clear"
+        ? "[Barometer] Storm front cleared"
+        : n.kind === "outage"
+          ? `[Barometer] ${n.displayName}: ${n.status}`
+          : `[Barometer] ${n.displayName} recovered`;
   return text.slice(0, 100); // SNS subject limit
 }
 
 export function bodyFor(n: Notification): string {
+  if (n.kind === "storm-front") {
+    const lines = [
+      `Storm front: ${n.providers?.length ?? 0} providers are down at once — likely a shared-infrastructure event, not coincidence.`,
+    ];
+    if (n.providers?.length) lines.push(`Down: ${n.providers.join(", ")}`);
+    return lines.join("\n");
+  }
+  if (n.kind === "storm-clear") {
+    return "The storm front has cleared. Providers may still be recovering individually.";
+  }
   const lines =
     n.kind === "outage"
       ? [`${n.displayName} is reporting ${n.status}.`]

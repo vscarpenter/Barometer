@@ -1,15 +1,18 @@
 import {
   buildOverallReading,
   buildOverallReadings,
+  detectStormFront,
   CurrentFileSchema,
   StateFileSchema,
   RecentFileSchema,
   RollupsFileSchema,
   IncidentsFileSchema,
+  StormsFileSchema,
   type ProviderSnapshot,
   type RecentFile,
   type RollupsFile,
   type IncidentsFile,
+  type StormsFile,
   type SummaryFile,
   type StateFile,
 } from "@barometer/types";
@@ -18,6 +21,7 @@ import type { Store } from "./store/types.js";
 import type { Notifier } from "./alerting/notifier.js";
 import { appendRecent, updateRollups } from "./history.js";
 import { updateIncidents } from "./incidents.js";
+import { updateStorms } from "./storms.js";
 import { buildSummary } from "./summary.js";
 import { renderBadgeSvg, renderIncidentsAtom } from "./publicOutputs.js";
 import { stepAlerts, type Notification } from "./alerting/machine.js";
@@ -31,6 +35,7 @@ const KEYS = {
   rollups: "history/rollups.json",
   incidents: "history/incidents.json",
   incidentsAtom: "history/incidents.atom",
+  storms: "history/storms.json",
 } as const;
 
 const SHORT_CACHE = "max-age=60";
@@ -76,6 +81,18 @@ export async function runOnce(deps: RunDeps): Promise<SummaryFile> {
   await sendNotifications(context.notifier, notifications);
   await context.store.writeJson(KEYS.state, state, SHORT_CACHE);
 
+  // The storm episode log follows the DEBOUNCED state (post-stepAlerts), so it
+  // can never disagree with what was alerted. History tier: skipped in dry-run.
+  if (context.historyMode === "persist") {
+    const storms = updateStorms(
+      inputs.prevStorms,
+      state.storm?.active ?? false,
+      detectStormFront(snapshots),
+      context.nowIso,
+    );
+    await context.store.writeJson(KEYS.storms, storms, SHORT_CACHE);
+  }
+
   return summary;
 }
 
@@ -114,15 +131,17 @@ interface RunInputs {
   prevRecent: RecentFile;
   prevRollups: RollupsFile;
   prevIncidents: IncidentsFile;
+  prevStorms: StormsFile;
   previousSnapshots: Map<string, ProviderSnapshot>;
 }
 
 async function loadRunInputs(store: Store, nowIso: string): Promise<RunInputs> {
-  const [prevState, prevRecent, prevRollups, prevIncidents, prevCurrent] = await Promise.all([
+  const [prevState, prevRecent, prevRollups, prevIncidents, prevStorms, prevCurrent] = await Promise.all([
     store.readJson(KEYS.state, StateFileSchema, { providers: {}, updatedAt: nowIso } as StateFile),
     store.readJson(KEYS.recent, RecentFileSchema, { samples: [] }),
     store.readJson(KEYS.rollups, RollupsFileSchema, { days: [] }),
     store.readJson(KEYS.incidents, IncidentsFileSchema, { incidents: [] }),
+    store.readJson(KEYS.storms, StormsFileSchema, { episodes: [] }),
     store.readJson(KEYS.current, CurrentFileSchema.nullable(), null),
   ]);
   return {
@@ -130,6 +149,7 @@ async function loadRunInputs(store: Store, nowIso: string): Promise<RunInputs> {
     prevRecent,
     prevRollups,
     prevIncidents,
+    prevStorms,
     previousSnapshots: new Map((prevCurrent?.providers ?? []).map((snapshot) => [snapshot.id, snapshot])),
   };
 }

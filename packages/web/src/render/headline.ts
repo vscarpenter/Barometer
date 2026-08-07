@@ -58,7 +58,12 @@ export function createHeadline(): HeadlineComponent {
     "A provider's purely non-US incident stays visible on its tile but never moves the overall reading.";
   top.append(icon, weather, scopeTip.element);
   const sub = el("p", "reading__sub");
-  text.append(top, sub);
+  // Storm-front strip: several providers down at once is one shared-
+  // infrastructure event, not a coincidence — the one time the reading earns
+  // extra emphasis. Persistent + hidden so it never re-announces on rebuild.
+  const storm = el("p", "reading__storm-front");
+  storm.hidden = true;
+  text.append(top, sub, storm);
 
   // Gauge group (right on wide screens, below when stacked): the live dial and
   // its Stormy→Fair scale, sized together so they stay aligned.
@@ -101,11 +106,17 @@ export function createHeadline(): HeadlineComponent {
       document.createTextNode(` providers operational · ${statusLabel(overall.status)}`),
     );
 
+    const front = overall.stormFront;
+    storm.hidden = !front;
+    storm.textContent = front
+      ? `Storm front: ${front.providersDown} providers down at once — likely a shared-infrastructure event.`
+      : "";
+
     const names = offendersText(offenders);
     if (names) {
       if (!offendersEl) {
         offendersEl = el("p", "reading__offenders");
-        sub.after(offendersEl);
+        storm.after(offendersEl);
       }
       offendersEl.textContent = names;
     } else if (offendersEl) {
