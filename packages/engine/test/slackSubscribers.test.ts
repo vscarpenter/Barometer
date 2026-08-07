@@ -81,6 +81,20 @@ describe("SlackSubscribersNotifier", () => {
     });
   });
 
+  it("reads the subscription list once per run, not once per notification", async () => {
+    const fetch = vi.fn<SlackSubscriberFetchLike>(async () => response());
+    const { store, notifier } = setup(fetch);
+    await store.putSubscription(subscription("CALL"));
+    const listSpy = vi.spyOn(store, "listActiveSubscriptions");
+
+    await notifier.send(outage);
+    await notifier.send({ ...outage, providerId: "github", displayName: "GitHub" });
+    await notifier.send({ ...outage, providerId: "azure", displayName: "Azure" });
+
+    expect(listSpy).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
   it("sends storm notices to every active subscription regardless of provider filters", async () => {
     const fetch = vi.fn<SlackSubscriberFetchLike>(async () => response());
     const { store, notifier } = setup(fetch);
@@ -138,6 +152,25 @@ describe("SlackSubscribersNotifier", () => {
     await expect(notifier.send(outage)).resolves.toBeUndefined();
 
     expect(await store.listActiveSubscriptions()).toEqual([]);
+  });
+
+  // The per-run cache must not outlive what the run itself learns: once a webhook
+  // answers with a terminal status we know it is dead, so later notifications in the
+  // same run must skip it rather than re-POST to it N times.
+  it("stops delivering to a subscription deactivated earlier in the same run", async () => {
+    const fetch = vi.fn<SlackSubscriberFetchLike>(async (url) =>
+      url.includes("/CDEAD/") ? response(410) : response(200),
+    );
+    const { store, notifier } = setup(fetch);
+    await store.putSubscription(subscription("CDEAD"));
+    await store.putSubscription(subscription("COK"));
+
+    await notifier.send(outage);
+    await notifier.send({ ...outage, providerId: "github", displayName: "GitHub" });
+
+    const dead = fetch.mock.calls.filter(([url]) => url.includes("/CDEAD/"));
+    expect(dead).toHaveLength(1);
+    expect(fetch.mock.calls.filter(([url]) => url.includes("/COK/"))).toHaveLength(2);
   });
 
   it("continues healthy deliveries and logs identifiers without leaking a webhook URL", async () => {

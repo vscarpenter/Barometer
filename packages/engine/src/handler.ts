@@ -61,7 +61,13 @@ export async function handler(): Promise<void> {
 }
 
 let cachedSlackApiHandler: ReturnType<typeof createSlackApiHandler> | undefined;
-let cachedPublicSlackNotifier: SlackSubscribersNotifier | undefined;
+
+// The Dynamo and KMS clients are what is expensive to rebuild, so they persist
+// across warm invocations. The notifier deliberately does not: it caches the
+// subscriber list for its own lifetime, so a container-lived instance would serve
+// a warm Lambda stale subscribers for hours.
+let cachedSlackStore: DynamoSlackSubscriptionStore | undefined;
+let cachedSlackCipher: KmsSlackWebhookCipher | undefined;
 
 /** HTTP API entry point for public Slack installation and lifecycle callbacks. */
 export async function slackSubscriptionsHandler(event: SlackApiEvent): Promise<SlackApiResponse> {
@@ -81,11 +87,9 @@ function publicSlackNotifier(
   env: Record<string, string | undefined>,
 ): SlackSubscribersNotifier | undefined {
   if (!truthy(env.SLACK_SUBSCRIPTIONS_ENABLED)) return undefined;
-  cachedPublicSlackNotifier ??= new SlackSubscribersNotifier({
-    store: new DynamoSlackSubscriptionStore(requireEnv("SLACK_SUBSCRIPTIONS_TABLE")),
-    cipher: new KmsSlackWebhookCipher(requireEnv("SLACK_WEBHOOK_KMS_KEY_ARN")),
-  });
-  return cachedPublicSlackNotifier;
+  cachedSlackStore ??= new DynamoSlackSubscriptionStore(requireEnv("SLACK_SUBSCRIPTIONS_TABLE"));
+  cachedSlackCipher ??= new KmsSlackWebhookCipher(requireEnv("SLACK_WEBHOOK_KMS_KEY_ARN"));
+  return new SlackSubscribersNotifier({ store: cachedSlackStore, cipher: cachedSlackCipher });
 }
 
 async function emitMetrics(summary: SummaryFile, durationMs: number): Promise<void> {

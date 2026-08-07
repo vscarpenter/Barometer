@@ -41,6 +41,13 @@ export class SlackSubscribersNotifier implements Notifier {
   private readonly sleep: (milliseconds: number) => Promise<void>;
   private readonly concurrency: number;
 
+  // One subscription query per notifier instance: a run with N transitions should
+  // not issue N identical DynamoDB queries. The cache therefore lives exactly as
+  // long as the instance, and handler.ts builds a fresh notifier per run for that
+  // reason — hoisting this instance into a module-level cache would serve a warm
+  // container stale subscribers for hours. The AWS clients are what get reused.
+  private activeSubscriptions?: Promise<SlackSubscription[]>;
+
   constructor(private readonly options: SlackSubscribersNotifierOptions) {
     this.fetch = options.fetch ?? defaultFetch;
     this.now = options.now ?? (() => new Date());
@@ -49,7 +56,8 @@ export class SlackSubscribersNotifier implements Notifier {
   }
 
   async send(notification: Notification): Promise<void> {
-    const active = await this.options.store.listActiveSubscriptions();
+    this.activeSubscriptions ??= this.options.store.listActiveSubscriptions();
+    const active = await this.activeSubscriptions;
     const recipients = active.filter((subscription) => subscriberWants(subscription, notification));
 
     await mapWithConcurrency(recipients, this.concurrency, async (subscription) => {
@@ -59,6 +67,28 @@ export class SlackSubscribersNotifier implements Notifier {
         logDeliveryFailure("slack_subscriber_send_failed", subscription, error);
       }
     });
+  }
+
+  /**
+   * Mark a revoked webhook inactive and drop it from the per-run cache, so the rest
+   * of this run's notifications skip it instead of re-POSTing to a dead endpoint.
+   * Deliveries run concurrently, so the cache is updated by chaining onto the
+   * existing promise — never read-then-write across an await, which would drop a
+   * sibling's deactivation.
+   */
+  private async deactivate(subscription: SlackSubscription): Promise<void> {
+    await this.options.store.deactivateSubscription(
+      subscription.teamId,
+      subscription.channelId,
+      "webhook_revoked",
+      this.now().toISOString(),
+    );
+    this.activeSubscriptions = (this.activeSubscriptions ?? Promise.resolve([])).then((active) =>
+      active.filter(
+        (candidate) =>
+          candidate.teamId !== subscription.teamId || candidate.channelId !== subscription.channelId,
+      ),
+    );
   }
 
   private async deliver(subscription: SlackSubscription, notification: Notification): Promise<void> {
@@ -85,12 +115,7 @@ export class SlackSubscribersNotifier implements Notifier {
 
     if (response.ok) return;
     if (isTerminalStatus(response.status)) {
-      await this.options.store.deactivateSubscription(
-        subscription.teamId,
-        subscription.channelId,
-        "webhook_revoked",
-        this.now().toISOString(),
-      );
+      await this.deactivate(subscription);
       console.log(
         JSON.stringify({
           ts: this.now().toISOString(),
