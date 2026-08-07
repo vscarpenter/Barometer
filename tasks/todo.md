@@ -1,3 +1,45 @@
+# Resuming From Here (2026-08-07, public Slack distribution activated)
+
+Public Slack distribution is LIVE. Installed to workspace VinnyCarpenter, channel
+`#opsalert`, all providers, `status: active`. Commits `a097684`, `b44f984`, `8717ada`
+pushed to origin/main.
+
+## Done this session
+- Reviewed `docs/slack-distribution.md` against the code and corrected three gaps:
+  the Events URL cannot verify before the secret exists (signature is checked before
+  the `url_verification` challenge), step 4 had no CLI command, and the rollback note
+  understated that `slack_subscriptions_enabled = false` destroys the table and the
+  KMS key.
+- Fixed a real IAM bug (`b44f984`). Both Lambda roles lacked `kms:GenerateDataKey`
+  and carried a `kms:EncryptionContext:application` condition that a DynamoDB
+  operation can never satisfy, because DynamoDB supplies its own context. Added a
+  `kms:ViaService = dynamodb.*.amazonaws.com` statement to each role. The engine
+  role had the same defect on the read side, so subscriber lookup would have thrown
+  every run and Slack alerts would have silently never delivered.
+- Verified live: config 200, signed challenge 200 with bogus-signature 401, install
+  303, subscription row stored, webhook decrypts ONLY under the exact
+  `{application, teamId, channelId}` context, active GSI returns the subscriber.
+
+## Next (Slack)
+- Provider filtering UNVERIFIED. The install used all providers, so `providers` is
+  absent on the row and the filter branch never runs. Install a second channel with
+  a subset to exercise it.
+- `app_uninstalled` deactivation UNVERIFIED. No real uninstall has run
+  `deactivateTeam()`.
+- Rotate the Slack Verification Token (exposed in a screenshot). Barometer verifies
+  by signature only, so there is no impact, but it is free to regenerate.
+
+## Slack operational notes
+- Never use Slack's "Create and Install" or "Install to Workspace". The first fails
+  because `incoming-webhook` needs a channel the wizard never offers. The second
+  issues a webhook without calling the OAuth callback, so nothing is stored.
+- An unconsumed OAuth state row plus no subscription means the user reached Slack
+  and never came back. Usually public distribution is not activated.
+- Turning `slack_subscriptions_enabled` off destroys subscriber state. To stop new
+  installs, disable distribution in Slack and leave the flag on.
+
+---
+
 # Resuming From Here (2026-08-07, v1.3.0 build)
 
 ## v1.3.0 done (committed on claude/app-review-feature-ideas-ju8q9w, PR pending)
@@ -68,7 +110,7 @@
 - **Lambda NOT redeployed** (web-only sync): engine commit `0d468f5` (Telegram
   hardening) still needs `scripts/deploy.sh -var-file=terraform.tfvars` from
   Vinny's own shell whenever convenient — terraform hangs under agent sandbox.
-- Commits still un-pushed (8 ahead of origin/main); push when ready.
+- ~~Commits un-pushed~~ RESOLVED: origin/main is current as of 2026-08-07.
 - Optional: re-run `/impeccable critique` to measure the score change; check
   mobile rendering on a real phone.
 
