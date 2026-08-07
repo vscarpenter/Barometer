@@ -66,6 +66,10 @@ describe("runOnce", () => {
     expect(incidents.incidents[0]).toMatchObject({ key: "good:i", providerId: "good", resolvedAt: null });
     expect(store.readText("status/badge.svg")).toContain("<svg");
     expect(store.readText("history/incidents.atom")).toContain("<feed");
+    // Per-provider feeds exist for every configured provider — even before any
+    // incident — so a reader can subscribe on day one.
+    expect(store.readText("history/incidents/good.atom")).toContain("Barometer incident archive — GOOD");
+    expect(store.readText("history/incidents/bad.atom")).toContain("<feed");
   });
 
   it("fetches every adapter even when there are more adapters than the concurrency cap", async () => {

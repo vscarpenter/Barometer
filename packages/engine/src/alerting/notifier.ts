@@ -2,6 +2,7 @@ import { SNSClient, PublishCommand } from "@aws-sdk/client-sns";
 import type { Store } from "../store/types.js";
 import { readTelegramSubscribersFile } from "../telegramSubscriptions.js";
 import { requireEnv, sendTelegramMessage, truthy, type TelegramFetchLike } from "../telegram.js";
+import { WebhookNotifier, SlackWebhookNotifier, DiscordWebhookNotifier, type WebhookFetchLike } from "./webhook.js";
 import type { Notification } from "./machine.js";
 
 /** Delivery boundary. Implementations keep alert state separate from transport. */
@@ -139,7 +140,9 @@ export class TelegramSubscribersNotifier implements Notifier {
   async send(notification: Notification): Promise<void> {
     this.registryPromise ??= readTelegramSubscribersFile(this.options.store, new Date().toISOString());
     const registry = await this.registryPromise;
-    const subscribers = registry.subscribers.filter((subscriber) => subscriber.status === "active");
+    const subscribers = registry.subscribers.filter(
+      (subscriber) => subscriber.status === "active" && subscriberWants(subscriber, notification),
+    );
     for (const subscriber of subscribers) {
       try {
         await sendTelegramMessage({
@@ -162,9 +165,24 @@ export class TelegramSubscribersNotifier implements Notifier {
   }
 }
 
+/**
+ * A subscriber's `/subscribe <providers>` filter scopes provider alerts;
+ * storm-front notices are about the internet, not one provider, so every
+ * subscriber gets them regardless of filter.
+ */
+function subscriberWants(
+  subscriber: { providers?: string[] },
+  notification: Notification,
+): boolean {
+  if (!subscriber.providers || subscriber.providers.length === 0) return true;
+  if (notification.kind === "storm-front" || notification.kind === "storm-clear") return true;
+  return subscriber.providers.includes(notification.providerId);
+}
+
 export interface BuildNotifierOptions {
   store?: Store;
   fetch?: TelegramFetchLike;
+  webhookFetch?: WebhookFetchLike;
 }
 
 export function buildNotifierFromEnv(
@@ -173,6 +191,34 @@ export function buildNotifierFromEnv(
 ): Notifier {
   const notifiers: Notifier[] = [new SnsNotifier(requireEnv(env, "SNS_TOPIC_ARN"))];
   const telegramEnabled = truthy(env.TELEGRAM_ENABLED) || Boolean(env.TELEGRAM_CHAT_ID);
+
+  // Webhook channels are opt-in per URL; each is independent and CompositeNotifier
+  // keeps one broken channel from replaying alerts on the healthy ones.
+  if (env.ALERT_WEBHOOK_URL) {
+    notifiers.push(
+      new WebhookNotifier({
+        url: env.ALERT_WEBHOOK_URL,
+        ...(env.ALERT_WEBHOOK_SECRET ? { secret: env.ALERT_WEBHOOK_SECRET } : {}),
+        ...(options.webhookFetch ? { fetch: options.webhookFetch } : {}),
+      }),
+    );
+  }
+  if (env.SLACK_WEBHOOK_URL) {
+    notifiers.push(
+      new SlackWebhookNotifier({
+        url: env.SLACK_WEBHOOK_URL,
+        ...(options.webhookFetch ? { fetch: options.webhookFetch } : {}),
+      }),
+    );
+  }
+  if (env.DISCORD_WEBHOOK_URL) {
+    notifiers.push(
+      new DiscordWebhookNotifier({
+        url: env.DISCORD_WEBHOOK_URL,
+        ...(options.webhookFetch ? { fetch: options.webhookFetch } : {}),
+      }),
+    );
+  }
 
   if (telegramEnabled) {
     notifiers.push(

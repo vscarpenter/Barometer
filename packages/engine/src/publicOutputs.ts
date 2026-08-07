@@ -50,21 +50,48 @@ function entry(record: IncidentRecord): string {
   </entry>`;
 }
 
-export function renderIncidentsAtom(incidents: IncidentsFile, generatedAt: string): string {
-  const records = [...incidents.incidents]
+function recentFirst(records: IncidentRecord[]): IncidentRecord[] {
+  return [...records]
     .sort((a, b) => {
       const aDate = a.resolvedAt ?? a.lastSeen;
       const bDate = b.resolvedAt ?? b.lastSeen;
       return aDate < bDate ? 1 : aDate > bDate ? -1 : 0;
     })
     .slice(0, 50);
+}
+
+function atomFeed(feedUrl: string, title: string, generatedAt: string, records: IncidentRecord[]): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <id>https://barometer.vinny.dev/history/incidents.atom</id>
-  <title>Barometer incident archive</title>
+  <id>${esc(feedUrl)}</id>
+  <title>${esc(title)}</title>
   <updated>${esc(generatedAt)}</updated>
-  <link href="https://barometer.vinny.dev/history/incidents.atom" rel="self"/>
+  <link href="${esc(feedUrl)}" rel="self"/>
   <link href="https://barometer.vinny.dev/archive.html"/>
 ${records.map(entry).join("\n")}
 </feed>`;
+}
+
+export function renderIncidentsAtom(incidents: IncidentsFile, generatedAt: string): string {
+  return atomFeed(
+    "https://barometer.vinny.dev/history/incidents.atom",
+    "Barometer incident archive",
+    generatedAt,
+    recentFirst(incidents.incidents),
+  );
+}
+
+/** One provider's slice of the archive, for feed readers watching a single vendor. */
+export function renderProviderIncidentsAtom(
+  incidents: IncidentsFile,
+  providerId: string,
+  providerName: string,
+  generatedAt: string,
+): string {
+  return atomFeed(
+    `https://barometer.vinny.dev/history/incidents/${providerId}.atom`,
+    `Barometer incident archive — ${providerName}`,
+    generatedAt,
+    recentFirst(incidents.incidents.filter((record) => record.providerId === providerId)),
+  );
 }

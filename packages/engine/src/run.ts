@@ -26,7 +26,7 @@ import { updateIncidents } from "./incidents.js";
 import { updateStorms } from "./storms.js";
 import { buildMonthlyArchive, mergeArchiveIndex, monthsToWrite } from "./archive.js";
 import { buildSummary } from "./summary.js";
-import { renderBadgeSvg, renderIncidentsAtom } from "./publicOutputs.js";
+import { renderBadgeSvg, renderIncidentsAtom, renderProviderIncidentsAtom } from "./publicOutputs.js";
 import { stepAlerts, type Notification } from "./alerting/machine.js";
 
 const KEYS = {
@@ -248,6 +248,17 @@ async function writePublicOutputs(store: Store, summary: SummaryFile, history: H
       "application/atom+xml",
       SHORT_CACHE,
     );
+    // Per-provider feeds, written every run like the global one, so a feed URL
+    // exists (even empty) the moment a provider is configured — a reader can
+    // subscribe before the first incident. ~17 tiny PUTs per run: cents/month.
+    for (const provider of summary.providers) {
+      await store.writeText(
+        `history/incidents/${provider.id}.atom`,
+        renderProviderIncidentsAtom(history.incidents, provider.id, provider.displayName, summary.generatedAt),
+        "application/atom+xml",
+        SHORT_CACHE,
+      );
+    }
   }
 }
 

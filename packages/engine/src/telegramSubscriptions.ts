@@ -7,6 +7,7 @@ import {
   type TelegramSubscribeConfig,
 } from "@barometer/types";
 import type { Store } from "./store/types.js";
+import { loadProviders } from "./config/providers.js";
 import {
   getTelegramUpdates,
   requireEnv,
@@ -27,6 +28,8 @@ export interface TelegramSubscriptionOptions {
   botUsername: string;
   disableNotification?: boolean;
   fetch?: TelegramFetchLike;
+  /** Valid provider ids for `/subscribe <providers>` filters. */
+  providerIds?: string[];
 }
 
 interface Confirmation {
@@ -44,6 +47,7 @@ export function telegramSubscriptionOptionsFromEnv(
     botUsername: normalizeBotUsername(requireEnv(env, "TELEGRAM_BOT_USERNAME")),
     disableNotification: truthy(env.TELEGRAM_DISABLE_NOTIFICATION),
     fetch,
+    providerIds: loadProviders(env).map((provider) => provider.id),
   };
 }
 
@@ -95,7 +99,7 @@ export async function syncTelegramSubscriptions(
       offset: registry.nextUpdateId,
       fetch: options.fetch,
     });
-    const applied = applyTelegramUpdates(registry, updates, nowIso, options.botUsername);
+    const applied = applyTelegramUpdates(registry, updates, nowIso, options.botUsername, options.providerIds ?? []);
     registry = applied.registry;
     await store.writeJson(PRIVATE_SUBSCRIBERS_KEY, registry, PRIVATE_CACHE);
     await sendConfirmations(options, applied.confirmations);
@@ -127,6 +131,7 @@ export function applyTelegramUpdates(
   updates: TelegramUpdate[],
   nowIso: string,
   botUsername: string,
+  providerIds: string[] = [],
 ): { registry: TelegramSubscribersFile; confirmations: Confirmation[] } {
   const subscribers = new Map(registry.subscribers.map((subscriber) => [subscriber.chatId, subscriber]));
   const confirmations: Confirmation[] = [];
@@ -143,22 +148,24 @@ export function applyTelegramUpdates(
     const existing = subscribers.get(chatId);
     const base = subscriberFromChat(message.chat, existing, nowIso);
 
-    if (command === "start" || command === "subscribe") {
+    if (command.name === "start" || command.name === "subscribe") {
+      // `/subscribe aws cloudflare` scopes the chat to those providers; bare
+      // /subscribe (or /start) resets to everything — base carries no
+      // providers field, so the reset falls out of the spread.
+      const { selected, unknown } = providerFilter(command.args, providerIds);
       subscribers.set(chatId, {
         ...base,
         status: "active",
         subscribedAt: existing?.subscribedAt ?? nowIso,
         lastSeenAt: nowIso,
         unsubscribedAt: null,
+        ...(selected.length > 0 ? { providers: selected } : {}),
       });
       confirmations.push({
         chatId,
-        text:
-          "You're subscribed to Barometer alerts.\n" +
-          "Outage and recovery notices arrive here after Barometer confirms a provider transition.\n" +
-          "Send /stop to unsubscribe.",
+        text: subscribeConfirmation(selected, unknown, providerIds),
       });
-    } else if (command === "stop" || command === "unsubscribe") {
+    } else if (command.name === "stop" || command.name === "unsubscribe") {
       subscribers.set(chatId, {
         ...base,
         status: "unsubscribed",
@@ -191,15 +198,50 @@ async function writePublicSubscribeConfig(store: Store, config: TelegramSubscrib
   await store.writeJson(PUBLIC_SUBSCRIBE_CONFIG_KEY, config, SHORT_CACHE);
 }
 
-function commandFromText(text: string | undefined, botUsername: string): string | null {
+function commandFromText(
+  text: string | undefined,
+  botUsername: string,
+): { name: string; args: string[] } | null {
   if (!text) return null;
-  const match = text.trim().match(/^\/([A-Za-z_]+)(?:@([A-Za-z0-9_]+))?(?:\s|$)/);
+  const match = text.trim().match(/^\/([A-Za-z_]+)(?:@([A-Za-z0-9_]+))?(?:\s+([\s\S]*))?$/);
   if (!match) return null;
   // Telegram delivers every /-prefixed group message to every bot in the chat;
   // a command explicitly addressed to a different bot is not for us.
   const mention = match[2];
   if (mention && mention.toLowerCase() !== botUsername.toLowerCase()) return null;
-  return match[1]!.toLowerCase();
+  const args = (match[3] ?? "")
+    .split(/[\s,]+/)
+    .map((arg) => arg.trim())
+    .filter(Boolean);
+  return { name: match[1]!.toLowerCase(), args };
+}
+
+/** Split `/subscribe` args into known provider ids and everything else. */
+function providerFilter(args: string[], providerIds: string[]): { selected: string[]; unknown: string[] } {
+  const requested = [...new Set(args.map((arg) => arg.toLowerCase()))];
+  const valid = new Set(providerIds);
+  return {
+    selected: requested.filter((id) => valid.has(id)),
+    unknown: requested.filter((id) => !valid.has(id)),
+  };
+}
+
+function subscribeConfirmation(selected: string[], unknown: string[], providerIds: string[]): string {
+  const lines: string[] = [];
+  if (selected.length > 0) {
+    lines.push(`You're subscribed to Barometer alerts for: ${selected.join(", ")}.`);
+    lines.push("Storm-front notices (several providers down at once) are always included.");
+    lines.push("Send /subscribe with no providers for everything; /stop to unsubscribe.");
+  } else {
+    lines.push("You're subscribed to Barometer alerts.");
+    lines.push("Outage and recovery notices arrive here after Barometer confirms a provider transition.");
+    lines.push("Scope to your stack with /subscribe <providers> (e.g. /subscribe aws cloudflare); /stop to unsubscribe.");
+  }
+  if (unknown.length > 0) {
+    lines.push(`Ignored unknown providers: ${unknown.join(", ")}.`);
+    if (providerIds.length > 0) lines.push(`Available: ${providerIds.join(", ")}.`);
+  }
+  return lines.join("\n");
 }
 
 function subscriberFromChat(

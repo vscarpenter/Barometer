@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { IncidentsFile, SummaryFile } from "@barometer/types";
-import { renderBadgeSvg, renderIncidentsAtom } from "../src/publicOutputs.js";
+import { renderBadgeSvg, renderIncidentsAtom, renderProviderIncidentsAtom } from "../src/publicOutputs.js";
 
 const summary: SummaryFile = {
   overall: {
@@ -48,5 +48,23 @@ describe("public outputs", () => {
     expect(atom).not.toContain("javascript:");
     expect(atom).toContain("https://barometer.vinny.dev/archive.html");
     expect(atom).toContain("Limited scope");
+  });
+});
+
+describe("renderProviderIncidentsAtom", () => {
+  it("contains only the named provider's records with a per-provider feed id", () => {
+    const atom = renderProviderIncidentsAtom(incidents, "openai", "OpenAI", "2026-08-07T12:00:00.000Z");
+    expect(atom).toContain("https://barometer.vinny.dev/history/incidents/openai.atom");
+    expect(atom).toContain("Barometer incident archive — OpenAI");
+    expect(atom).toContain("<entry>");
+    // The unsafe vendor URL is still filtered at the sink, like the global feed.
+    expect(atom).not.toContain("javascript:");
+  });
+
+  it("renders a valid empty feed for a provider with no incidents yet", () => {
+    const atom = renderProviderIncidentsAtom(incidents, "quiet", "Quiet Provider", "2026-08-07T12:00:00.000Z");
+    expect(atom).toContain("<feed");
+    expect(atom).toContain("Quiet Provider");
+    expect(atom).not.toContain("<entry>");
   });
 });

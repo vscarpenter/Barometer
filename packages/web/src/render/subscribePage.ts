@@ -52,7 +52,9 @@ export function createSubscribePage(): SubscribePage {
   for (const item of [
     "Outage alerts after two consecutive down readings.",
     "Recovery notices after two consecutive operational readings.",
+    "Storm-front notices when several providers go down at once.",
     "Provider name, status, incident title, and vendor incident link when available.",
+    "Optional per-provider scope: send /subscribe aws cloudflare to only follow your stack (bare /subscribe restores everything).",
   ]) {
     const li = el("li");
     li.textContent = item;
