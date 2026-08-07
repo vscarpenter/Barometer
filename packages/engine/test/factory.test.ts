@@ -5,6 +5,7 @@ import { StatuspageAdapter } from "../src/adapters/statuspage.js";
 import { AwsAdapter } from "../src/adapters/aws.js";
 import { AzureAdapter } from "../src/adapters/azure.js";
 import { GcpAdapter } from "../src/adapters/gcp.js";
+import { SlackAdapter } from "../src/adapters/slack.js";
 import { ProbeAdapter } from "../src/adapters/probe.js";
 import { ProbeFallbackAdapter } from "../src/adapters/probeFallback.js";
 import type { AdapterDeps } from "../src/adapters/types.js";
@@ -15,15 +16,19 @@ const deps: AdapterDeps = {
 };
 
 describe("provider config", () => {
-  it("ships eleven providers with unique ids (9 status-page + 2 DNS probes)", () => {
-    expect(PROVIDERS).toHaveLength(11);
+  it("ships seventeen providers with unique ids (15 status sources + 2 DNS probes)", () => {
+    expect(PROVIDERS).toHaveLength(17);
     const ids = PROVIDERS.map((p) => p.id);
-    expect(new Set(ids).size).toBe(11);
+    expect(new Set(ids).size).toBe(17);
   });
 
   it("includes the expected providers and types", () => {
     const byId = Object.fromEntries(PROVIDERS.map((p) => [p.id, p]));
-    for (const id of ["aws", "azure", "gcp", "cloudflare", "github", "openai", "anthropic", "vercel", "digitalocean", "cloudflare-dns", "google-dns"]) {
+    for (const id of [
+      "aws", "azure", "gcp", "cloudflare", "github", "openai", "anthropic", "vercel", "digitalocean",
+      "akamai", "datadog", "netlify", "twilio", "zoom", "slack",
+      "cloudflare-dns", "google-dns",
+    ]) {
       expect(byId[id], `missing provider ${id}`).toBeDefined();
     }
     expect(byId["aws"]!.type).toBe("aws");
@@ -31,12 +36,21 @@ describe("provider config", () => {
     expect(byId["gcp"]!.type).toBe("gcp");
     expect(byId["cloudflare"]!.type).toBe("statuspage");
     expect(byId["anthropic"]!.url).toContain("status.claude.com");
+    expect(byId["akamai"]!.type).toBe("statuspage");
+    expect(byId["slack"]!.type).toBe("slack");
+    expect(byId["slack"]!.url).toContain("slack-status.com");
     expect(byId["cloudflare-dns"]!.type).toBe("probe");
     expect(byId["google-dns"]!.type).toBe("probe");
   });
 
   it("every provider url is https", () => {
     for (const p of PROVIDERS) expect(p.url.startsWith("https://")).toBe(true);
+  });
+
+  it("every non-probe provider carries a healthProbe fallback", () => {
+    for (const p of PROVIDERS.filter((p) => p.type !== "probe")) {
+      expect(p.healthProbe, `${p.id} is missing a healthProbe`).toMatch(/^https:\/\//);
+    }
   });
 });
 
@@ -84,6 +98,14 @@ describe("buildAdapters", () => {
     expect(adapter).toBeInstanceOf(StatuspageAdapter);
   });
 
+  it("builds a SlackAdapter for the slack type", () => {
+    const [adapter] = buildAdapters(
+      [{ id: "slack", displayName: "Slack", type: "slack", url: "https://slack-status.com/api/v2.0.0/current" }],
+      deps,
+    );
+    expect(adapter).toBeInstanceOf(SlackAdapter);
+  });
+
   it("builds a ProbeAdapter for the probe type", () => {
     const [adapter] = buildAdapters(
       [{ id: "p", displayName: "P", type: "probe", url: "https://p.example.com" }],
@@ -103,6 +125,6 @@ describe("buildAdapters", () => {
 
   it("builds an adapter for every shipped provider", () => {
     const adapters = buildAdapters(PROVIDERS, deps);
-    expect(adapters).toHaveLength(11);
+    expect(adapters).toHaveLength(17);
   });
 });

@@ -74,7 +74,9 @@ describe("createAboutPage — static structure", () => {
   it("lists the live provider set (incl. DNS probes) with no stale hardcoded count", () => {
     const items = page.querySelectorAll(".about__providers li");
     const t = page.textContent ?? "";
-    expect(items).toHaveLength(11);
+    expect(items).toHaveLength(17);
+    expect(t).toContain("Akamai");
+    expect(t).toContain("Slack");
     expect(t).toContain("Cloudflare DNS");
     expect(t).toContain("Google DNS");
     expect(t).not.toMatch(/\bnine\b/i);

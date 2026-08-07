@@ -3,6 +3,7 @@ import { StatuspageAdapter } from "./statuspage.js";
 import { AwsAdapter } from "./aws.js";
 import { AzureAdapter } from "./azure.js";
 import { GcpAdapter } from "./gcp.js";
+import { SlackAdapter } from "./slack.js";
 import { ProbeAdapter } from "./probe.js";
 import { ProbeFallbackAdapter } from "./probeFallback.js";
 
@@ -26,6 +27,8 @@ function buildInner(config: ProviderConfig, deps: AdapterDeps): ProviderAdapter 
       return new AzureAdapter(config, deps);
     case "gcp":
       return new GcpAdapter(config, deps);
+    case "slack":
+      return new SlackAdapter(config, deps);
     case "probe":
       return new ProbeAdapter(config, deps);
     case "statuspage":

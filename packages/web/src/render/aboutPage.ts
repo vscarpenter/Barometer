@@ -58,6 +58,12 @@ export const PROVIDERS = [
   "Anthropic",
   "Vercel",
   "DigitalOcean",
+  "Akamai",
+  "Datadog",
+  "Netlify",
+  "Twilio",
+  "Zoom",
+  "Slack",
   "Cloudflare DNS (1.1.1.1)",
   "Google DNS (8.8.8.8)",
 ];
