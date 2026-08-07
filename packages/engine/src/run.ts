@@ -8,11 +8,13 @@ import {
   RollupsFileSchema,
   IncidentsFileSchema,
   StormsFileSchema,
+  ArchiveIndexFileSchema,
   type ProviderSnapshot,
   type RecentFile,
   type RollupsFile,
   type IncidentsFile,
   type StormsFile,
+  type ArchiveIndexFile,
   type SummaryFile,
   type StateFile,
 } from "@barometer/types";
@@ -22,6 +24,7 @@ import type { Notifier } from "./alerting/notifier.js";
 import { appendRecent, updateRollups } from "./history.js";
 import { updateIncidents } from "./incidents.js";
 import { updateStorms } from "./storms.js";
+import { buildMonthlyArchive, mergeArchiveIndex, monthsToWrite } from "./archive.js";
 import { buildSummary } from "./summary.js";
 import { renderBadgeSvg, renderIncidentsAtom } from "./publicOutputs.js";
 import { stepAlerts, type Notification } from "./alerting/machine.js";
@@ -36,6 +39,7 @@ const KEYS = {
   incidents: "history/incidents.json",
   incidentsAtom: "history/incidents.atom",
   storms: "history/storms.json",
+  archiveIndex: "history/archive/index.json",
 } as const;
 
 const SHORT_CACHE = "max-age=60";
@@ -71,6 +75,9 @@ export async function runOnce(deps: RunDeps): Promise<SummaryFile> {
   await writeCurrent(context.store, snapshots, context.nowIso);
   const history = updateHistoryForMode(inputs, snapshots, context);
   await writeHistory(context.store, history);
+  if (history.shouldWrite) {
+    await writeMonthlyArchive(context.store, history.rollups, context.date, inputs.prevArchiveIndex);
+  }
 
   const summary = buildSummary(snapshots, history.recent, history.rollups, context.nowMs, context.nowIso);
   await context.store.writeJson(KEYS.summary, summary, SHORT_CACHE);
@@ -132,16 +139,18 @@ interface RunInputs {
   prevRollups: RollupsFile;
   prevIncidents: IncidentsFile;
   prevStorms: StormsFile;
+  prevArchiveIndex: ArchiveIndexFile;
   previousSnapshots: Map<string, ProviderSnapshot>;
 }
 
 async function loadRunInputs(store: Store, nowIso: string): Promise<RunInputs> {
-  const [prevState, prevRecent, prevRollups, prevIncidents, prevStorms, prevCurrent] = await Promise.all([
+  const [prevState, prevRecent, prevRollups, prevIncidents, prevStorms, prevArchiveIndex, prevCurrent] = await Promise.all([
     store.readJson(KEYS.state, StateFileSchema, { providers: {}, updatedAt: nowIso } as StateFile),
     store.readJson(KEYS.recent, RecentFileSchema, { samples: [] }),
     store.readJson(KEYS.rollups, RollupsFileSchema, { days: [] }),
     store.readJson(KEYS.incidents, IncidentsFileSchema, { incidents: [] }),
     store.readJson(KEYS.storms, StormsFileSchema, { episodes: [] }),
+    store.readJson(KEYS.archiveIndex, ArchiveIndexFileSchema, { months: [] }),
     store.readJson(KEYS.current, CurrentFileSchema.nullable(), null),
   ]);
   return {
@@ -150,6 +159,7 @@ async function loadRunInputs(store: Store, nowIso: string): Promise<RunInputs> {
     prevRollups,
     prevIncidents,
     prevStorms,
+    prevArchiveIndex,
     previousSnapshots: new Map((prevCurrent?.providers ?? []).map((snapshot) => [snapshot.id, snapshot])),
   };
 }
@@ -202,6 +212,31 @@ async function writeHistory(store: Store, history: HistoryUpdate): Promise<void>
   await store.writeJson(KEYS.recent, history.recent, SHORT_CACHE);
   await store.writeJson(KEYS.rollups, history.rollups, SHORT_CACHE);
   await store.writeJson(KEYS.incidents, history.incidents, SHORT_CACHE);
+}
+
+/**
+ * The permanent climatology tier: freeze this month's daily buckets (and the
+ * just-ended month during its first two days) out of the bounded rollup
+ * window. A month with no measured days is never written or indexed — a fresh
+ * deployment must not claim empty history.
+ */
+async function writeMonthlyArchive(
+  store: Store,
+  rollups: RollupsFile,
+  date: string,
+  prevIndex: ArchiveIndexFile,
+): Promise<void> {
+  const written: string[] = [];
+  for (const month of monthsToWrite(date)) {
+    const file = buildMonthlyArchive(rollups, month);
+    if (file.days.length === 0) continue;
+    await store.writeJson(`history/archive/${month}.json`, file, SHORT_CACHE);
+    written.push(month);
+  }
+  const index = mergeArchiveIndex(prevIndex, written);
+  if (index.months.length !== prevIndex.months.length) {
+    await store.writeJson(KEYS.archiveIndex, index, SHORT_CACHE);
+  }
 }
 
 async function writePublicOutputs(store: Store, summary: SummaryFile, history: HistoryUpdate): Promise<void> {

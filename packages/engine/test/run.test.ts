@@ -7,6 +7,8 @@ import {
   RollupsFileSchema,
   IncidentsFileSchema,
   StormsFileSchema,
+  ArchiveIndexFileSchema,
+  MonthlyArchiveFileSchema,
   buildOverallReading,
   type ProviderSnapshot,
   type StateFile,
@@ -195,5 +197,24 @@ describe("runOnce", () => {
     await runOnce(deps(calm)); // clear 2 — closes
     storms = await store.readJson("history/storms.json", StormsFileSchema, null as never);
     expect(storms.episodes[0]!.endedAt).toBe(NOW.toISOString());
+  });
+
+  it("freezes the current month into the climatology archive with an index", async () => {
+    const store = new MemoryStore();
+    await runOnce(baseDeps([okAdapter("a", "operational")], store));
+
+    const index = await store.readJson("history/archive/index.json", ArchiveIndexFileSchema, null as never);
+    expect(index.months).toEqual(["2026-06"]);
+    const month = await store.readJson("history/archive/2026-06.json", MonthlyArchiveFileSchema, null as never);
+    expect(month.month).toBe("2026-06");
+    expect(month.days).toHaveLength(1);
+    expect(month.days[0]!.date).toBe("2026-06-25");
+    expect(month.days[0]!.providers["a"]).toEqual({ up: 1, down: 0 });
+  });
+
+  it("writes no climatology archive in current-only mode", async () => {
+    const store = new MemoryStore();
+    await runOnce({ ...baseDeps([okAdapter("a", "operational")], store), historyMode: "current-only" });
+    expect(store.readText("history/archive/index.json")).toBeNull();
   });
 });
