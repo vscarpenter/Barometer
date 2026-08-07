@@ -54,6 +54,19 @@ describe("StatuspageAdapter", () => {
     expect(snap.status).toBe("maintenance");
   });
 
+  // Statuspage also has a page-level "maintenance" indicator, distinct from the
+  // "none" + in_progress case above (Zoom serves it). An unmapped indicator falls
+  // through to "unknown", which reads as a broken feed rather than planned work.
+  it("maps the page indicator 'maintenance' to maintenance", async () => {
+    const snap = await new StatuspageAdapter(
+      config,
+      deps(fixture("statuspage-maintenance-indicator.json")),
+    ).fetchSnapshot();
+    expect(snap.status).toBe("maintenance");
+    expect(snap.statusByScope).toEqual({ us: "maintenance", global: "maintenance" });
+    expect(snap.activeIncidents).toEqual([]);
+  });
+
   it("derives status from a componentFilter when provided", async () => {
     const filtered: ProviderConfig = {
       ...config,

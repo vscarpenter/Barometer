@@ -97,3 +97,41 @@ resource "aws_iam_role_policy" "lambda_logs" {
     }]
   })
 }
+
+# Public Slack delivery is read/update-only: the scheduled engine can query the
+# active GSI, mark dead webhooks inactive, and decrypt one webhook at delivery.
+resource "aws_iam_role_policy" "lambda_slack_subscriptions" {
+  count = var.slack_subscriptions_enabled ? 1 : 0
+
+  name = "slack-subscription-delivery"
+  role = aws_iam_role.lambda_exec.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "ListAndDeactivateSubscriptions"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:Query",
+          "dynamodb:UpdateItem",
+        ]
+        Resource = [
+          var.slack_subscriptions_table_arn,
+          "${var.slack_subscriptions_table_arn}/index/active-status-index",
+        ]
+      },
+      {
+        Sid      = "DecryptInstalledWebhook"
+        Effect   = "Allow"
+        Action   = "kms:Decrypt"
+        Resource = var.slack_webhook_kms_key_arn
+        Condition = {
+          StringEquals = {
+            "kms:EncryptionContext:application" = "barometer"
+          }
+        }
+      },
+    ]
+  })
+}

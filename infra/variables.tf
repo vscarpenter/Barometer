@@ -115,6 +115,18 @@ variable "slack_webhook_url" {
   sensitive   = true
 }
 
+variable "slack_subscriptions_enabled" {
+  description = "Whether to create the public distributed Slack app installation flow."
+  type        = bool
+  default     = false
+}
+
+variable "slack_client_id" {
+  description = "Public client ID from the distributed Slack app configuration."
+  type        = string
+  default     = ""
+}
+
 variable "discord_webhook_url" {
   description = "Optional Discord webhook URL that receives alert text. Empty disables the channel."
   type        = string

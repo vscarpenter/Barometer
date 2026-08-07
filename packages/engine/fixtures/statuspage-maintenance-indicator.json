@@ -1,0 +1,48 @@
+{
+  "page": {
+    "id": "14qjgk812kgk",
+    "name": "Zoom",
+    "url": "https://www.zoomstatus.com",
+    "updated_at": "2026-08-07T12:09:01.325Z"
+  },
+  "status": {
+    "indicator": "maintenance",
+    "description": "Service Under Maintenance"
+  },
+  "components": [
+    {
+      "id": "3z7b6jks10hm",
+      "name": "Zoom Meetings",
+      "status": "operational",
+      "only_show_if_degraded": false,
+      "group": false
+    },
+    {
+      "id": "cn1j8pttz0wy",
+      "name": "Zoom Contact Center",
+      "status": "under_maintenance",
+      "only_show_if_degraded": false,
+      "group": false
+    }
+  ],
+  "incidents": [],
+  "scheduled_maintenances": [
+    {
+      "id": "08175m1cml41",
+      "name": "Network Maintenance in Osaka Data Center",
+      "status": "scheduled",
+      "impact": "maintenance",
+      "scheduled_for": "2026-09-04T16:00:00.000Z",
+      "scheduled_until": "2026-09-04T21:00:00.000Z"
+    },
+    {
+      "id": "b2k9rq4x7f0d",
+      "name": "Network Maintenance in Sydney Data Center",
+      "status": "in_progress",
+      "impact": "maintenance",
+      "scheduled_for": "2026-08-07T10:00:00.000Z",
+      "scheduled_until": "2026-08-07T14:00:00.000Z",
+      "started_at": "2026-08-07T10:00:00.000Z"
+    }
+  ]
+}

@@ -64,7 +64,12 @@ resource "aws_lambda_function" "engine" {
       var.alert_webhook_url != "" ? { ALERT_WEBHOOK_URL = var.alert_webhook_url } : {},
       var.alert_webhook_url != "" && var.alert_webhook_secret != "" ? { ALERT_WEBHOOK_SECRET = var.alert_webhook_secret } : {},
       var.slack_webhook_url != "" ? { SLACK_WEBHOOK_URL = var.slack_webhook_url } : {},
-      var.discord_webhook_url != "" ? { DISCORD_WEBHOOK_URL = var.discord_webhook_url } : {}
+      var.discord_webhook_url != "" ? { DISCORD_WEBHOOK_URL = var.discord_webhook_url } : {},
+      var.slack_subscriptions_enabled ? {
+        SLACK_SUBSCRIPTIONS_ENABLED = "true"
+        SLACK_SUBSCRIPTIONS_TABLE   = var.slack_subscriptions_table_name
+        SLACK_WEBHOOK_KMS_KEY_ARN   = var.slack_webhook_kms_key_arn
+      } : {}
     )
   }
 
@@ -77,6 +82,15 @@ resource "aws_lambda_function" "engine" {
     precondition {
       condition     = !var.telegram_subscriptions_enabled || (var.telegram_bot_token != "" && var.telegram_bot_username != "")
       error_message = "telegram_bot_token and telegram_bot_username are required when telegram_subscriptions_enabled is true."
+    }
+
+    precondition {
+      condition = !var.slack_subscriptions_enabled || (
+        var.slack_subscriptions_table_name != "" &&
+        var.slack_subscriptions_table_arn != "" &&
+        var.slack_webhook_kms_key_arn != ""
+      )
+      error_message = "Slack table and KMS identifiers are required when slack_subscriptions_enabled is true."
     }
   }
 

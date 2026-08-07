@@ -75,7 +75,10 @@ resource "aws_cloudfront_response_headers_policy" "security" {
         "object-src 'none';",
         "base-uri 'self';",
         "frame-ancestors 'none';",
-        "form-action 'self';",
+        # The native install form posts to self; the API's 303 destination is
+        # Slack's OAuth authorize endpoint. Listing it keeps redirect handling
+        # compatible with browsers that re-check form-action across redirects.
+        "form-action 'self' https://slack.com;",
         "upgrade-insecure-requests",
       ])
       override = true
@@ -145,6 +148,36 @@ resource "aws_cloudfront_response_headers_policy" "embed" {
   }
 }
 
+# API responses need the transport/security headers but intentionally omit CSP:
+# the install endpoint returns a 303 to Slack's OAuth origin. The rendered app
+# itself remains governed by the strict policy above.
+resource "aws_cloudfront_response_headers_policy" "api" {
+  name = "${var.bucket_id}-api-security-headers"
+
+  security_headers_config {
+    strict_transport_security {
+      access_control_max_age_sec = 63072000
+      include_subdomains         = true
+      preload                    = false
+      override                   = true
+    }
+
+    content_type_options {
+      override = true
+    }
+
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+
+    referrer_policy {
+      referrer_policy = "no-referrer"
+      override        = true
+    }
+  }
+}
+
 # ── CloudFront Distribution ────────────────────────────────────────────────────
 #
 # Routing design — two origins, same S3 bucket, different origin paths:
@@ -184,6 +217,22 @@ resource "aws_cloudfront_distribution" "cdn" {
     origin_access_control_id = aws_cloudfront_origin_access_control.s3.id
   }
 
+  dynamic "origin" {
+    for_each = var.slack_subscriptions_enabled ? [1] : []
+
+    content {
+      domain_name = var.api_domain_name
+      origin_id   = "slack-api"
+
+      custom_origin_config {
+        http_port              = 80
+        https_port             = 443
+        origin_protocol_policy = "https-only"
+        origin_ssl_protocols   = ["TLSv1.2"]
+      }
+    }
+  }
+
   # Default behavior: SPA (everything not matched by ordered behaviors below)
   default_cache_behavior {
     allowed_methods            = ["GET", "HEAD"]
@@ -206,6 +255,39 @@ resource "aws_cloudfront_distribution" "cdn" {
     min_ttl     = 0
     default_ttl = 86400
     max_ttl     = 31536000
+  }
+
+  # /api/* — uncached pass-through to API Gateway for OAuth and Slack events.
+  # Only signature and content-type headers cross the public boundary; cookies
+  # are never forwarded and query strings are required for the OAuth callback.
+  dynamic "ordered_cache_behavior" {
+    for_each = var.slack_subscriptions_enabled ? [1] : []
+
+    content {
+      path_pattern               = "api/*"
+      allowed_methods            = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+      cached_methods             = ["GET", "HEAD"]
+      target_origin_id           = "slack-api"
+      viewer_protocol_policy     = "https-only"
+      compress                   = true
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.api.id
+
+      forwarded_values {
+        query_string = true
+        headers = [
+          "Content-Type",
+          "X-Slack-Request-Timestamp",
+          "X-Slack-Signature",
+        ]
+        cookies {
+          forward = "none"
+        }
+      }
+
+      min_ttl     = 0
+      default_ttl = 0
+      max_ttl     = 0
+    }
   }
 
   # embed.html — the iframe-able strip: same app origin, frame-friendly headers

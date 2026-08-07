@@ -26,6 +26,19 @@ module "storage" {
   bucket_name = var.bucket_name
 }
 
+# ── Public Slack subscriptions (optional HTTP API + state + secrets) ───────────
+module "slack_subscriptions" {
+  count  = var.slack_subscriptions_enabled ? 1 : 0
+  source = "./modules/slack_subscriptions"
+
+  name_prefix        = var.name_prefix
+  client_id          = var.slack_client_id
+  oauth_redirect_uri = "https://${var.domain_name}/api/slack/oauth/callback"
+  public_base_url    = "https://${var.domain_name}"
+  providers_json     = var.providers_json
+  sns_topic_arn      = module.alerting.topic_arn
+}
+
 # ── CDN: distribution + ACM cert + Route53 records ────────────────────────────
 # Receives both the default and aliased AWS providers; ACM must be in us-east-1.
 module "cdn" {
@@ -40,6 +53,8 @@ module "cdn" {
   bucket_id                   = module.storage.bucket_id
   domain_name                 = var.domain_name
   route53_zone_id             = var.route53_zone_id
+  slack_subscriptions_enabled = var.slack_subscriptions_enabled
+  api_domain_name             = try(module.slack_subscriptions[0].api_domain_name, "")
 }
 
 # ── Bucket policy: lives here (not in storage) to break the circular dep ───────
@@ -88,6 +103,10 @@ module "engine" {
   alert_webhook_secret           = var.alert_webhook_secret
   slack_webhook_url              = var.slack_webhook_url
   discord_webhook_url            = var.discord_webhook_url
+  slack_subscriptions_enabled    = var.slack_subscriptions_enabled
+  slack_subscriptions_table_name = try(module.slack_subscriptions[0].table_name, "")
+  slack_subscriptions_table_arn  = try(module.slack_subscriptions[0].table_arn, "")
+  slack_webhook_kms_key_arn      = try(module.slack_subscriptions[0].webhook_kms_key_arn, "")
 }
 
 # ── Schedule: EventBridge Scheduler + invocation role ─────────────────────────

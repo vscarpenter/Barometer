@@ -58,5 +58,11 @@ alert_email = "you@example.com"
 # alert_webhook_secret = "replace-me"
 # Slack incoming webhook (https://api.slack.com/messaging/webhooks).
 # slack_webhook_url = "https://hooks.slack.com/services/T000/B000/XXXX"
+# Public distributed Slack app installation flow. This creates DynamoDB, KMS,
+# Secrets Manager metadata, API Gateway, and a dedicated Lambda. After apply,
+# populate the output slack_app_secret_name with clientSecret + signingSecret,
+# then apply slack-app-manifest.yaml in Slack and activate distribution.
+# slack_subscriptions_enabled = false
+# slack_client_id = "1234567890.1234567890"
 # Discord channel webhook (Server Settings → Integrations → Webhooks).
 # discord_webhook_url = "https://discord.com/api/webhooks/000/XXXX"

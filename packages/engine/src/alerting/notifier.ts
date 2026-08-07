@@ -183,6 +183,7 @@ export interface BuildNotifierOptions {
   store?: Store;
   fetch?: TelegramFetchLike;
   webhookFetch?: WebhookFetchLike;
+  slackSubscribers?: Notifier;
 }
 
 export function buildNotifierFromEnv(
@@ -241,6 +242,13 @@ export function buildNotifierFromEnv(
         fetch: options.fetch,
       }),
     );
+  }
+
+  if (truthy(env.SLACK_SUBSCRIPTIONS_ENABLED)) {
+    if (!options.slackSubscribers) {
+      throw new Error("Slack subscriber notifier is required when SLACK_SUBSCRIPTIONS_ENABLED is true.");
+    }
+    notifiers.push(options.slackSubscribers);
   }
 
   return notifiers.length === 1 ? notifiers[0]! : new CompositeNotifier(notifiers);

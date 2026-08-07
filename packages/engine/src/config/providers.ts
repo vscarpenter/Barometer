@@ -40,7 +40,8 @@ export const PROVIDERS: ProviderConfig[] = [
   { id: "datadog", displayName: "Datadog", type: "statuspage", url: "https://status.datadoghq.com", healthProbe: "https://api.datadoghq.com" },
   { id: "netlify", displayName: "Netlify", type: "statuspage", url: "https://www.netlifystatus.com", healthProbe: "https://www.netlify.com" },
   { id: "twilio", displayName: "Twilio", type: "statuspage", url: "https://status.twilio.com", healthProbe: "https://api.twilio.com" },
-  { id: "zoom", displayName: "Zoom", type: "statuspage", url: "https://status.zoom.us", healthProbe: "https://zoom.us" },
+  // Zoom rehomed its Statuspage to www.zoomstatus.com; status.zoom.us only 302s there now.
+  { id: "zoom", displayName: "Zoom", type: "statuspage", url: "https://www.zoomstatus.com", healthProbe: "https://zoom.us" },
   { id: "slack", displayName: "Slack", type: "slack", url: "https://slack-status.com/api/v2.0.0/current", healthProbe: "https://slack.com/api/api.test" },
   // Active DNS probes (v2): foundational-layer coverage independent of any
   // vendor status page, via each resolver's DNS-over-HTTPS JSON endpoint.

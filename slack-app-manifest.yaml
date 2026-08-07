@@ -1,0 +1,31 @@
+_metadata:
+  major_version: 2
+  minor_version: 1
+
+display_information:
+  name: Barometer
+  description: Internet-health outage, recovery, and storm-front alerts.
+  background_color: "#0b1f2a"
+
+features:
+  bot_user:
+    display_name: Barometer
+    always_online: false
+
+oauth_config:
+  redirect_urls:
+    - https://barometer.vinny.dev/api/slack/oauth/callback
+  scopes:
+    bot:
+      - incoming-webhook
+
+settings:
+  event_subscriptions:
+    request_url: https://barometer.vinny.dev/api/slack/events
+    bot_events:
+      - app_uninstalled
+  incoming_webhooks:
+    incoming_webhooks_enabled: true
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false

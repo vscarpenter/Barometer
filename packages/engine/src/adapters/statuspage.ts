@@ -23,6 +23,10 @@ const INDICATOR_MAP: Record<string, ProviderStatus> = {
   minor: "degraded",
   major: "partial_outage",
   critical: "major_outage",
+  // Page-level maintenance indicator. Without it the lookup falls through to
+  // "unknown", which reads as an unreachable feed (and wakes the probe fallback)
+  // when the vendor is simply doing planned work.
+  maintenance: "maintenance",
 };
 
 const COMPONENT_MAP: Record<string, ProviderStatus> = {

@@ -93,6 +93,30 @@ variable "slack_webhook_url" {
   sensitive   = true
 }
 
+variable "slack_subscriptions_enabled" {
+  description = "Whether the scheduled engine should deliver to public Slack subscriptions."
+  type        = bool
+  default     = false
+}
+
+variable "slack_subscriptions_table_name" {
+  description = "DynamoDB table containing active Slack subscriptions."
+  type        = string
+  default     = ""
+}
+
+variable "slack_subscriptions_table_arn" {
+  description = "DynamoDB subscription table ARN used for least-privilege IAM."
+  type        = string
+  default     = ""
+}
+
+variable "slack_webhook_kms_key_arn" {
+  description = "KMS key ARN used to decrypt installed Slack webhooks."
+  type        = string
+  default     = ""
+}
+
 variable "discord_webhook_url" {
   description = "Optional Discord webhook URL for alert delivery. Empty disables the channel."
   type        = string
