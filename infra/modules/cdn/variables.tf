@@ -17,3 +17,15 @@ variable "route53_zone_id" {
   description = "Route53 hosted zone ID for the domain (must already exist)"
   type        = string
 }
+
+variable "slack_subscriptions_enabled" {
+  description = "Whether to route /api/* to the public Slack subscription API"
+  type        = bool
+  default     = false
+}
+
+variable "api_domain_name" {
+  description = "API Gateway hostname used when public Slack subscriptions are enabled"
+  type        = string
+  default     = ""
+}

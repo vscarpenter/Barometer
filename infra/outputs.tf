@@ -22,3 +22,13 @@ output "sns_topic_arn" {
   description = "SNS alerts topic ARN"
   value       = module.alerting.topic_arn
 }
+
+output "slack_api_endpoint" {
+  description = "Direct Slack API endpoint for diagnostics; null when subscriptions are disabled"
+  value       = try(module.slack_subscriptions[0].api_endpoint, null)
+}
+
+output "slack_app_secret_name" {
+  description = "Secrets Manager name to populate after enabling public Slack subscriptions"
+  value       = try(module.slack_subscriptions[0].secret_name, null)
+}
