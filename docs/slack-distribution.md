@@ -48,6 +48,7 @@ These steps are intentionally separate. A successful Terraform apply does not me
      socket_mode_enabled: false
      token_rotation_enabled: false
    ```
+   Slack's creation wizard ends on a **Create and Install** button, and that install fails. The `incoming-webhook` scope cannot be granted without a channel, and the wizard never offers a picker. The app is still created, so read its credentials and move on. Never use **Install to Workspace** either. It issues a webhook without calling the OAuth callback, so nothing reaches DynamoDB. The install looks healthy while delivering nothing. Every real install goes through `/subscribe.html`.
 2. Copy the app's client id, client secret, and signing secret from Slack's Basic Information page.
 3. Add the non-secret client id to `infra/terraform.tfvars`, enable the feature, initialize Terraform, and deploy:
 
@@ -88,8 +89,18 @@ These steps are intentionally separate. A successful Terraform apply does not me
 
    CloudFront needs several minutes to deploy the new `/api/*` behavior. A `403` means the request still reaches the S3 origin, so wait and retry.
 
-7. In Slack's **Manage Distribution** page, complete the supplied checklist and activate public distribution. This makes the app an unlisted distributed app; Marketplace submission is not required for the shareable install flow.
-8. Open `https://barometer.vinny.dev/subscribe.html`, install into a test channel, and verify the confirmation message. Then exercise a real or controlled alert transition and confirm provider filtering.
+   Then pre-flight the write path, which `config` does not touch:
+
+   ```bash
+   curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}\n' \
+     -X POST https://barometer.vinny.dev/api/slack/install \
+     -H 'Content-Type: application/x-www-form-urlencoded' -d 'scope=all'
+   ```
+
+   Expect `303` and a `slack.com/oauth/v2/authorize` URL. A `500` means the first DynamoDB write failed, which is worth catching here rather than in front of a real installer. Check `/aws/lambda/barometer-slack-api` for the logged `errorType`. Run this before touching Slack again; it exercises the table write, and the same failure would hit the engine's subscriber query silently.
+
+7. In Slack's **Manage Distribution** page, complete the supplied checklist and activate public distribution. This makes the app an unlisted distributed app; Marketplace submission is not required for the shareable install flow. **Do this before attempting an install.** Slack accepts the install request and then declines to return the user. The symptom is an unconsumed OAuth state row and no subscription.
+8. Open `https://barometer.vinny.dev/subscribe.html`, install into a test channel, and verify the confirmation message. Choose a provider subset rather than all providers, so the run exercises filtering. Then exercise a real or controlled alert transition and confirm only the selected providers deliver.
 9. Uninstall the app from the test workspace and confirm the `app_uninstalled` event deactivates its stored channel subscriptions.
 
 ## Failure isolation and operations
