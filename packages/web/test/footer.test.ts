@@ -1,5 +1,19 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { buildFooter, formatBuildTime } from "../src/render/footer.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const stylesCss = readFileSync(join(here, "../src/styles.css"), "utf8");
+
+/** Read one real CSS rule so the approved Signal Rail cannot drift back to fine print. */
+function rule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = stylesCss.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+  expect(match, `CSS rule ${selector} is present`).not.toBeNull();
+  return match?.[1] ?? "";
+}
 
 /**
  * The footer is shared chrome rendered on every page, so its
@@ -87,5 +101,30 @@ describe("formatBuildTime (Central time)", () => {
 
   it("falls back to the raw string when the timestamp is unparseable", () => {
     expect(formatBuildTime("not-a-date")).toBe("not-a-date");
+  });
+});
+
+describe("Signal Rail styling contract", () => {
+  it("separates the footer on surface-2 and makes navigation links readable touch targets", () => {
+    expect(rule(".footer")).toContain("background: var(--surface-2)");
+
+    const link = rule(".footer__link");
+    expect(link).toContain("min-block-size: 44px");
+    expect(link).toContain("min-inline-size: 44px");
+    expect(link).toContain("font-size: 0.95rem");
+    expect(link).toContain("font-weight: 500");
+  });
+
+  it("reinforces the current page with the approved ember rule", () => {
+    const current = rule(".footer__link--current::after");
+    expect(current).toContain("block-size: 2px");
+    expect(current).toContain("background: var(--accent)");
+  });
+
+  it("closes the page cleanly and drops decorative separators when metadata wraps", () => {
+    expect(rule(".footer")).toContain("margin-block-end: calc(var(--space-8) * -1)");
+    expect(stylesCss).toMatch(
+      /@media \(max-width: 32rem\)[\s\S]*?\.footer__sep\s*\{[^}]*display:\s*none/,
+    );
   });
 });

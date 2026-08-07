@@ -705,73 +705,109 @@ a {
 /* ── Footer (shared chrome on every page) ───────────────────── */
 .footer {
   margin-block-start: var(--space-8);
-  padding-block-start: var(--space-4);
+  margin-block-end: calc(var(--space-8) * -1);
+  padding: var(--space-4) var(--space-5);
   border-block-start: 1px solid var(--border);
+  background: var(--surface-2);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-5);
   color: var(--text-faint);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
 }
 .footer__nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: 0 var(--space-2);
 }
 .footer__meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
 }
-/* Links rest quiet (muted, no underline) and brighten + underline on hover, so
-   the resting footer stays calm and the affordance appears on intent. */
-.footer a {
+/* The Signal Rail makes navigation read as navigation: title-step type and
+   pointer-agnostic 44px targets. Standalone chrome links do not need a resting
+   underline; the rail, spacing, and current-page rule carry the affordance. */
+.footer__link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding-inline: var(--space-2);
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color var(--transition);
+}
+.footer__link:hover {
+  color: var(--text);
+}
+/* `aria-current` is reinforced without relying on color: settled ink, weight,
+   and the approved ember instrument rule. The inset matches link padding so
+   the rule tracks the label rather than the expanded hit target. */
+.footer__link--current {
+  color: var(--text);
+  font-weight: 600;
+}
+.footer__link--current::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--space-2);
+  inset-block-end: 0;
+  block-size: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+.footer__link--current:hover {
+  cursor: default;
+}
+.footer__credit {
   color: var(--text-muted);
   text-decoration: none;
   transition: color var(--transition);
 }
-.footer a:hover {
+.footer__credit:hover {
   color: var(--text);
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-/* The current page's link reads "you are here": settled ink, heavier, no hover
-   affordance. The a.--current selectors carry enough specificity to beat
-   `.footer a` / `.footer a:hover` (which would otherwise keep it muted). */
-.footer a.footer__link--current {
-  color: var(--text);
-  font-weight: 600;
-}
-.footer a.footer__link--current:hover {
-  color: var(--text);
-  cursor: default;
-  text-decoration: none;
 }
 .footer__version {
   font-family: var(--font-mono);
 }
 .footer__time {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .footer__sep {
   opacity: 0.6;
 }
 /* Narrow: stack the two groups and center everything. */
 @media (max-width: 32rem) {
-  .footer,
-  .footer__nav,
-  .footer__meta {
+  .footer {
+    padding-inline: var(--space-4);
     justify-content: center;
   }
   .footer__nav,
   .footer__meta {
     inline-size: 100%;
+    justify-content: center;
   }
   .footer__meta {
     flex-wrap: wrap;
+    text-align: center;
+  }
+  .footer__sep {
+    display: none;
   }
 }
 

@@ -236,7 +236,7 @@ None. Barometer is read-only; it has no forms. The only interactive controls are
 - **Behavior:** The line and the field's `role="img"` label carry the story; per-day detail rides on pointer titles. Hides itself without rollups.
 
 ### Navigation
-- **Style:** Minimal. A masthead wordmark with the barometer mark and a live status dot; the About page uses a single text back-link ("← Dashboard"). No nav bar, no menu.
+- **Style:** Minimal. A masthead wordmark carries the barometer mark and live status dot; there is no top nav bar or menu. The shared footer is a **Signal Rail**: `surface-2` behind a hairline top border, `0.95rem`/500 navigation links with 44px targets, and a 2px ember rule under the `aria-current` page. Build metadata stays separate at `0.75rem` in JetBrains Mono. At `32rem` the two groups stack, center, and wrap without shrinking the links.
 
 ## 6. Do's and Don'ts
 
@@ -256,6 +256,6 @@ None. Barometer is read-only; it has no forms. The only interactive controls are
 - **Don't** go **alarmist red-everywhere**. No red gradients, no sirens, no urgency as the resting mood. Severity is proportionate.
 - **Don't** ship a **neon dev-tool dark mode**. Light is the designed default; dark is a deliberate variant, not a "looks technical" costume.
 - **Don't** hardcode a status hex in any component; that breaks the `--c` single-source signal.
-- **Don't** spend the ember accent as a generic highlight. It belongs to the needle.
+- **Don't** spend the ember accent as a generic highlight. It belongs to the needle, the offenders line, and the Signal Rail's 2px current-page rule.
 - **Don't** use a `border-left`/`border-right` colored stripe as an accent, `background-clip: text` gradient text, or decorative glassmorphism.
 - **Don't** put a tracked uppercase eyebrow above every section. Uppercase is a functional label, not a kicker.

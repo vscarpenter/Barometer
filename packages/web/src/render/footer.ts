@@ -14,7 +14,8 @@ const PAGES: { page: FooterPage; href: string; label: string }[] = [
  * The site footer — shared chrome on every page so it stays identical (the same
  * pattern as the theme toggle). Two groups: navigation (Home · Archive · Subscribe · About)
  * and build metadata (version · build time in Central time · author). The link
- * for the current page is marked aria-current and styled as settled rather than active.
+ * for the current page is marked aria-current and reinforced by the Signal Rail's
+ * small instrument rule.
  *
  * Build constants (__APP_VERSION__, __BUILD_TIME__) are baked in by Vite at build
  * time (see vite.config.ts), so the footer shows what's running with no fetch.

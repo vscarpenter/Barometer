@@ -383,6 +383,13 @@ including provider, impact, relevance, regions, components, dates, and safe upst
 **Subscribe:** `/subscribe.html` reads `status/telegram-subscribe.json` and renders the public Telegram signup
 CTA when subscriptions are enabled. The page never receives chat ids or the bot token.
 
+**Shared footer:** every page ends with the same **Signal Rail**. The rail sits on `surface-2` behind a
+hairline top border; its four navigation links use the body-title step (`0.95rem`, weight 500) and a minimum
+`44px` target so they read as navigation rather than build fine print. The current page keeps
+`aria-current="page"`, settled ink, and a restrained 2px ember rule. Version, build time, and author remain a
+separate, quieter `0.75rem` monospace group. At the existing `32rem` content breakpoint, navigation and
+metadata stack, center, and wrap without shrinking the links.
+
 **Behavior:** "updated Xs ago" indicator. **Stale-data guard:** if `summary.json`'s `generatedAt` is older than
 15 minutes, show a clear banner that the engine may be down (makes a dead Lambda visible instead of silently
 serving stale green). Graceful empty + error states.
