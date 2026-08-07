@@ -73,6 +73,33 @@ variable "telegram_bot_username" {
   default     = ""
 }
 
+variable "alert_webhook_url" {
+  description = "Optional generic webhook URL that receives every alert as JSON. Empty disables the channel."
+  type        = string
+  default     = ""
+}
+
+variable "alert_webhook_secret" {
+  description = "Optional HMAC secret; when set, webhook posts carry X-Barometer-Signature: sha256=<hmac-hex>."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "slack_webhook_url" {
+  description = "Optional Slack incoming-webhook URL for alert delivery. Empty disables the channel."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "discord_webhook_url" {
+  description = "Optional Discord webhook URL for alert delivery. Empty disables the channel."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
 variable "bundle_dir" {
   description = "Path to the directory containing handler.mjs. Defaults to packages/engine/dist relative to the repo root."
   type        = string

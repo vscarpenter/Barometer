@@ -84,6 +84,10 @@ module "engine" {
   telegram_disable_notification  = var.telegram_disable_notification
   telegram_subscriptions_enabled = var.telegram_subscriptions_enabled
   telegram_bot_username          = var.telegram_bot_username
+  alert_webhook_url              = var.alert_webhook_url
+  alert_webhook_secret           = var.alert_webhook_secret
+  slack_webhook_url              = var.slack_webhook_url
+  discord_webhook_url            = var.discord_webhook_url
 }
 
 # ── Schedule: EventBridge Scheduler + invocation role ─────────────────────────

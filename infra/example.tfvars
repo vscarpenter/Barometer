@@ -32,7 +32,7 @@ alert_email = "you@example.com"
 # retention_rollup_days = 90
 
 # JSON string to override the compiled-in provider list at runtime.
-# Leave empty to use the 11-source list compiled into the Lambda bundle.
+# Leave empty to use the 17-source list compiled into the Lambda bundle.
 # providers_json = ""
 
 # Also send outage/recovery alerts to Telegram.
@@ -50,3 +50,13 @@ alert_email = "you@example.com"
 # a Telegram webhook for the bot while this long-polling flow is enabled.
 # telegram_subscriptions_enabled = false
 # telegram_bot_username = "Barometer_vinny_dev_bot"
+
+# Webhook alert channels (each URL is its own opt-in; alerts flow through every
+# configured channel — SNS email always, plus any of these).
+# Generic JSON webhook; the optional secret adds X-Barometer-Signature (HMAC-SHA256).
+# alert_webhook_url = "https://example.com/hooks/barometer"
+# alert_webhook_secret = "replace-me"
+# Slack incoming webhook (https://api.slack.com/messaging/webhooks).
+# slack_webhook_url = "https://hooks.slack.com/services/T000/B000/XXXX"
+# Discord channel webhook (Server Settings → Integrations → Webhooks).
+# discord_webhook_url = "https://discord.com/api/webhooks/000/XXXX"

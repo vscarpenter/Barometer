@@ -15,9 +15,9 @@ spec → plan → implementation in a continuous pass (TDD, frequent commits), p
 |---|---|
 | Language | TypeScript end to end. Shared schema in `packages/types`, consumed by engine and web. |
 | Frontend | Vanilla TS + Vite. No framework runtime. Small render modules + a poll loop. |
-| Alerts | Amazon SNS email by default; optional owner Telegram delivery and public Telegram subscribers behind the same `Notifier` interface. |
+| Alerts | Amazon SNS email by default; optional owner Telegram delivery, public Telegram subscribers (with per-stack `/subscribe <providers>` filters), and generic/Slack/Discord webhooks behind the same `Notifier` interface. |
 | Domain | Custom domain `barometer.vinny.dev`. ACM cert in `us-east-1` + Route53 alias. Assumes the hosted zone already exists. |
-| Monitored sources (11) | AWS, Azure, GCP, Cloudflare, GitHub, OpenAI, Anthropic, Vercel, DigitalOcean, Cloudflare DNS, Google DNS. |
+| Monitored sources (17) | AWS, Azure, GCP, Cloudflare, GitHub, OpenAI, Anthropic, Vercel, DigitalOcean, Akamai, Datadog, Netlify, Twilio, Zoom, Slack, Cloudflare DNS, Google DNS. |
 | Check interval | 5 minutes (Terraform variable). |
 | Retention | 48h high-resolution samples; 90 daily rollup buckets (Terraform variables). |
 | Availability rule | `operational` = up. `degraded`/`partial_outage`/`major_outage` = down. `maintenance`/`unknown` excluded from the denominator. (Config knob.) |
@@ -40,14 +40,21 @@ EventBridge Scheduler (every 5 min)
         v
    S3 bucket (private; CloudFront OAC only)
      /status/current.json   latest snapshot          (cache 60s)
-     /status/summary.json   headline + uptime windows (cache 60s)  <- frontend polls this
+     /status/summary.json   headline (+ storm front) + uptime windows (cache 60s)  <- frontend polls this
      /status/badge.svg      embeddable status badge   (cache 60s)
+     /status/badge/<id>.svg per-provider badges       (cache 60s; rewritten on status change)
+     /status/shield.json    shields.io endpoint (overall) (cache 60s)
+     /status/shield/<id>.json shields.io endpoints per provider (cache 60s; on change)
      /status/telegram-subscribe.json public Telegram signup config (cache 60s)
-     /status/state.json     alert state machine       (internal; not served to UI)
-     /history/recent.json   last 48h @ 5-min          (cache 60s)  <- frontend reads for sparklines
+     /status/state.json     alert state machine + storm debounce (internal; not served to UI)
+     /history/recent.json   last 48h @ 5-min + probe latency map (cache 60s)  <- sparklines + pressure trends
      /history/rollups.json  daily uptime, last 90d    (cache 60s)
      /history/incidents.json bounded incident archive  (cache 60s)
      /history/incidents.atom recent incident feed      (cache 60s)
+     /history/incidents/<id>.atom per-provider feeds   (cache 60s)
+     /history/storms.json   bounded storm-front episode log (cache 60s)
+     /history/archive/index.json months in the permanent archive (cache 60s)
+     /history/archive/YYYY-MM.json frozen monthly day buckets (cache 60s; never deleted)
      /private/telegram-subscribers.json Telegram chat registry (internal; not served to UI)
      /app/...               built frontend, hashed    (immutable, 1y; index.html no-cache)
         |
@@ -147,6 +154,13 @@ compatibility. `statusByScope.us` and `statusByScope.global` let the dashboard s
 views. Incidents tagged `limited` stay visible in cards/dialogs/archive but do not move the broad headline;
 omitted relevance means `core`.
 
+**Storm-front rule** (`packages/types/src/storm.ts`): ≥3 providers down at once in a scope is one
+shared-infrastructure event, not coincidence. `OverallReading` carries an optional `stormFront`
+(`{providersDown, providerIds}`); the alert machine debounces detection with the same 2-sample symmetric rule
+and emits `storm-front`/`storm-clear` notifications *in addition to* per-provider alerts (suppression could
+orphan a recovery notice); episodes land in bounded `history/storms.json`. `maintenance`/`unknown` never count
+toward a storm.
+
 ---
 
 ## 5. Provider adapters
@@ -193,6 +207,14 @@ Indicator → status mapping: `none`→`operational`, `minor`→`degraded`, `maj
 `critical`→`major_outage`. Refine with component states when `componentFilter` is set. Statuspage
 `scheduled_maintenances` in progress → `maintenance`.
 
+### 5.1b Slack adapter (bespoke)
+
+Slack is not on Statuspage; its documented Status API v2.0.0
+(`https://slack-status.com/api/v2.0.0/current`) lists active items typed `outage` | `incident` | `notice`.
+Mapping: `outage` → `major_outage` (impact critical), `incident` → `degraded` (impact minor); `notice` is
+informational (maintenance windows, advisories) and never moves the status or appears as an incident.
+Region extraction and the conservative US-scope rule work as in the Statuspage adapter.
+
 ### 5.2 Bespoke adapters (AWS, Azure, GCP)
 
 Each gets its own adapter isolating that provider's format and fragility. **Endpoints are verified by web
@@ -206,8 +228,10 @@ isolated inside its adapter. Each bespoke adapter ships with recorded fixtures (
 ### 5.3 Active probes
 
 Cloudflare DNS and Google DNS use active DNS-over-HTTPS probes. Probe snapshots are core in both US and global
-scopes. Status-page providers can also define `healthProbe`; when the vendor status feed is unreadable, the
-fallback probe helps distinguish a broken feed from a likely provider outage.
+scopes, and carry `latencyMs` (any HTTP answer's elapsed time — a timeout is not an answer time) which the
+engine folds into `recent.json` samples as a compact `l` map: the pressure trend the DNS tiles render. Every
+status-page provider defines `healthProbe`; when the vendor status feed is unreadable, the fallback probe
+distinguishes a broken feed (stay `unknown`) from a real outage (escalate to `major_outage`).
 
 ### 5.4 Fetch behavior (shared HTTP client)
 
@@ -320,10 +344,14 @@ streak, so planned work and transient fetch failures generate no alert noise.
 | alerting | hold | stay alerting; reset recovery streak |
 
 Outage alert payload: provider name, new status, active incident title, incident URL. Recovery: single notice.
-Delivery via a `Notifier` interface; SNS is always configured. Owner Telegram delivery can be enabled with a
-target chat id. Public Telegram subscribers can opt in through `/subscribe.html`; the Lambda polls Telegram
-`getUpdates`, turns `/start`/`/subscribe` into active subscriptions, turns `/stop`/`/unsubscribe` into inactive
-subscriptions, and broadcasts alerts to active chats. (No-op/console notifier used in dry-run.)
+Storm-front payload: down-provider names + count; storm-clear: single notice. Delivery via a `Notifier`
+interface; SNS is always configured. Optional channels, each its own opt-in: owner Telegram (chat id), a
+generic JSON webhook (`ALERT_WEBHOOK_URL`, optional `ALERT_WEBHOOK_SECRET` → HMAC-SHA256
+`X-Barometer-Signature`), and Slack/Discord incoming webhooks. Public Telegram subscribers opt in through
+`/subscribe.html`; the Lambda polls Telegram `getUpdates`, turns `/start`/`/subscribe` into active
+subscriptions (with an optional per-chat provider filter from `/subscribe aws cloudflare`; bare `/subscribe`
+resets it), turns `/stop`/`/unsubscribe` into inactive subscriptions, and broadcasts alerts to active chats
+honoring each filter — storm-front notices always reach everyone. (No-op/console notifier used in dry-run.)
 
 ---
 

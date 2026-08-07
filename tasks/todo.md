@@ -1,3 +1,38 @@
+# Resuming From Here (2026-08-07, v1.3.0 build)
+
+## v1.3.0 done (committed on claude/app-review-feature-ideas-ju8q9w, PR pending)
+- Providers 11 → 17: Akamai, Datadog (US1), Netlify, Twilio, Zoom (Statuspage one-liners)
+  + Slack bespoke adapter (Status API v2.0.0; notices informational-only). healthProbe on
+  every non-probe provider (the Statuspage-concentration fix; Azure got management.azure.com).
+- Five capabilities from the app review, all TDD:
+  1. Storm front — types/storm.ts (threshold 3), debounced storm-front/storm-clear alerts,
+     history/storms.json, reading-band strip. Per-provider alerts NOT suppressed.
+  2. Climatology — history/archive/YYYY-MM.json + index.json (permanent tier; months freeze
+     on days 1-2 of the next month), report-card table on /archive.html.
+  3. Alert channels — generic webhook (HMAC option) + Slack + Discord notifiers; per-provider
+     Atom feeds (every run, guaranteed present); Telegram '/subscribe aws cloudflare' filters
+     (storm notices bypass filters); subscribe page documents it.
+  4. Pressure trends — probe latencyMs → recent.json 'l' map → latency line on DNS tiles
+     (single-vantage-point honesty note).
+  5. Embeds — status/badge/<id>.svg + shield.json + shield/<id>.json (write-on-change);
+     /embed.html iframe strip (?theme=light|dark|auto) + CloudFront embed headers policy
+     (no frame-ancestors/XFO on that one path); deploy.sh uploads/invalidates it.
+- Infra: 4 webhook tfvars wired through root → engine env (empty stays out of env).
+  fmt-clean; **terraform validate NOT run** (sandbox blocks registry) — run locally.
+- Docs: README/SPEC/CLAUDE/AGENTS/example.tfvars updated; web bumped to v1.3.0.
+
+## Before deploy (Vinny's shell)
+- `bun run dryrun` — live-verify the six new feeds (sandbox blocked their domains;
+  only Datadog was verified live). Watch slack/akamai/zoom parse output.
+- `terraform -chdir=infra validate` then `scripts/deploy.sh -var-file=terraform.tfvars`
+  (CloudFront embed behavior + headers policy is an infra change; engine + web both changed).
+
+## Watch items
+- 17-provider worst-case headline: if the dial reads below Fair too often, build the
+  provider-tier knob (see CLAUDE.md future work).
+- Storm threshold 3 is a constant (STORM_FRONT_THRESHOLD) — tune after observing.
+
+# Previous sessions
 # Resuming From Here (2026-08-06, round 2)
 
 ## Round 2 done (committed to main, NOT pushed, NOT yet deployed)

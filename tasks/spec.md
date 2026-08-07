@@ -71,8 +71,10 @@ New entries in `packages/engine/src/config/providers.ts`:
 - `SlackWebhookNotifier` / `DiscordWebhookNotifier`: incoming-webhook formats (`{text}` / `{content}`).
 - Env/Terraform: `ALERT_WEBHOOK_URL` + `ALERT_WEBHOOK_SECRET`, `SLACK_WEBHOOK_URL`,
   `DISCORD_WEBHOOK_URL` (all optional; sensitive vars).
-- Per-provider Atom feeds `history/incidents/<id>.atom`, written only when that provider's
-  records changed this run.
+- Per-provider Atom feeds `history/incidents/<id>.atom`, written every persist run like the global
+  feed so the URL exists (even empty) the moment a provider is configured — a reader can subscribe
+  before the first incident. (Superseded the earlier write-on-change idea: guaranteed presence
+  beats sub-dollar S3 savings.)
 - Telegram: `/subscribe aws cloudflare` scopes a chat to those providers (`providers?: string[]`
   on the subscriber record; absent = all). Unknown ids are named in the confirmation; bare
   `/subscribe` clears the filter. Broadcast skips subscribers whose filter excludes the
