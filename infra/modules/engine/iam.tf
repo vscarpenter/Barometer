@@ -132,6 +132,27 @@ resource "aws_iam_role_policy" "lambda_slack_subscriptions" {
           }
         }
       },
+      # The same key encrypts the table at rest, and there DynamoDB owns the
+      # encryption context (aws:dynamodb:tableName / subscriberId), so the
+      # application-context condition above cannot cover it. DynamoDB calls KMS
+      # with the caller's identity, so Query fails without this. ViaService keeps
+      # the grant usable only through DynamoDB, never by a direct KMS call. The
+      # region wildcard follows the pattern AWS documents for this case.
+      {
+        Sid    = "TableEncryptionViaDynamoDB"
+        Effect = "Allow"
+        Action = [
+          "kms:Decrypt",
+          "kms:DescribeKey",
+          "kms:GenerateDataKey*",
+        ]
+        Resource = var.slack_webhook_kms_key_arn
+        Condition = {
+          StringLike = {
+            "kms:ViaService" = "dynamodb.*.amazonaws.com"
+          }
+        }
+      },
     ]
   })
 }
