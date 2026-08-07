@@ -222,6 +222,24 @@ describe("runOnce", () => {
     expect(store.readText("history/archive/index.json")).toBeNull();
   });
 
+  it("writes the shield endpoint every run and per-provider embeds only on status change", async () => {
+    const store = new MemoryStore();
+    await runOnce(baseDeps([okAdapter("a", "operational")], store)); // first sighting → embeds written
+    expect(store.readText("status/shield.json")).toContain('"schemaVersion":1');
+    expect(store.readText("status/badge/a.svg")).toContain('aria-label="A: Operational"');
+    expect(store.readText("status/shield/a.json")).toContain('"message":"Operational"');
+
+    // Same status next run → per-provider embeds untouched, overall shield rewritten.
+    const writeText = vi.spyOn(store, "writeText");
+    await runOnce(baseDeps([okAdapter("a", "operational")], store));
+    expect(writeText.mock.calls.some(([key]) => key === "status/badge/a.svg")).toBe(false);
+
+    // Status change → rewritten with the new reading.
+    await runOnce(baseDeps([okAdapter("a", "major_outage")], store));
+    expect(store.readText("status/badge/a.svg")).toContain('aria-label="A: Major outage"');
+    expect(store.readText("status/shield/a.json")).toContain('"color":"bf3d37"');
+  });
+
   it("records probe latency into the recent sample's l map (pressure trend)", async () => {
     const probeAdapter: ProviderAdapter = {
       id: "dns",

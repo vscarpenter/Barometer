@@ -574,6 +574,57 @@ a {
   inline-size: 100%;
   block-size: 30px;
 }
+/* ── Embed strip (/embed.html): one glance inside an iframe ────────────────── */
+.embed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  font-family: var(--font-sans);
+}
+.embed__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--c, var(--text));
+}
+.embed__word {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.embed__count {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.embed__storm {
+  margin: 0;
+  color: var(--c, var(--text));
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.embed__dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.embed__dot {
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+}
+.embed__link {
+  color: var(--text-faint);
+  font-size: 0.78rem;
+  text-decoration: none;
+  width: fit-content;
+}
+.embed__link:hover {
+  text-decoration: underline;
+}
+
 /* The pressure trend: probe answer time, one quiet line (probes only). */
 .card__latency {
   display: flex;

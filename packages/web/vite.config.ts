@@ -27,6 +27,7 @@ export default defineConfig({
         about: fileURLToPath(new URL("./about.html", import.meta.url)),
         archive: fileURLToPath(new URL("./archive.html", import.meta.url)),
         subscribe: fileURLToPath(new URL("./subscribe.html", import.meta.url)),
+        embed: fileURLToPath(new URL("./embed.html", import.meta.url)),
       },
     },
   },

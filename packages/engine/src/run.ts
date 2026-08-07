@@ -26,13 +26,21 @@ import { updateIncidents } from "./incidents.js";
 import { updateStorms } from "./storms.js";
 import { buildMonthlyArchive, mergeArchiveIndex, monthsToWrite } from "./archive.js";
 import { buildSummary } from "./summary.js";
-import { renderBadgeSvg, renderIncidentsAtom, renderProviderIncidentsAtom } from "./publicOutputs.js";
+import {
+  renderBadgeSvg,
+  renderIncidentsAtom,
+  renderProviderIncidentsAtom,
+  renderProviderBadgeSvg,
+  shieldForOverall,
+  shieldForProvider,
+} from "./publicOutputs.js";
 import { stepAlerts, type Notification } from "./alerting/machine.js";
 
 const KEYS = {
   current: "status/current.json",
   summary: "status/summary.json",
   badge: "status/badge.svg",
+  shield: "status/shield.json",
   state: "status/state.json",
   recent: "history/recent.json",
   rollups: "history/rollups.json",
@@ -81,7 +89,7 @@ export async function runOnce(deps: RunDeps): Promise<SummaryFile> {
 
   const summary = buildSummary(snapshots, history.recent, history.rollups, context.nowMs, context.nowIso);
   await context.store.writeJson(KEYS.summary, summary, SHORT_CACHE);
-  await writePublicOutputs(context.store, summary, history);
+  await writePublicOutputs(context.store, summary, history, inputs.previousSnapshots);
 
   const { state, notifications } = stepAlerts(inputs.prevState, snapshots, context.nowIso);
   mergeEtagsIntoState(state, etags);
@@ -246,8 +254,28 @@ async function writeMonthlyArchive(
   }
 }
 
-async function writePublicOutputs(store: Store, summary: SummaryFile, history: HistoryUpdate): Promise<void> {
+async function writePublicOutputs(
+  store: Store,
+  summary: SummaryFile,
+  history: HistoryUpdate,
+  previousSnapshots: Map<string, ProviderSnapshot>,
+): Promise<void> {
   await store.writeText(KEYS.badge, renderBadgeSvg(summary), "image/svg+xml", SHORT_CACHE);
+  await store.writeJson(KEYS.shield, shieldForOverall(summary), SHORT_CACHE);
+  // Per-provider embeds depend only on status, so they rewrite on change (or
+  // when there's no previous snapshot to compare — first run, or current.json
+  // unreadable; a redundant rewrite is harmless, a missing badge is not).
+  for (const provider of summary.providers) {
+    const previous = previousSnapshots.get(provider.id);
+    if (previous && previous.status === provider.status) continue;
+    await store.writeText(
+      `status/badge/${provider.id}.svg`,
+      renderProviderBadgeSvg(provider.displayName, provider.status),
+      "image/svg+xml",
+      SHORT_CACHE,
+    );
+    await store.writeJson(`status/shield/${provider.id}.json`, shieldForProvider(provider.displayName, provider.status), SHORT_CACHE);
+  }
   if (history.shouldWrite) {
     await store.writeText(
       KEYS.incidentsAtom,

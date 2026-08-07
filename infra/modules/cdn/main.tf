@@ -104,6 +104,47 @@ resource "aws_cloudfront_response_headers_policy" "security" {
   }
 }
 
+# The embed strip (/embed.html) exists to be iframed by other sites, so it gets
+# its own policy: the same CSP minus frame-ancestors, and no X-Frame-Options.
+# Every other path keeps the DENY policy above.
+resource "aws_cloudfront_response_headers_policy" "embed" {
+  name = "${var.bucket_id}-embed-headers"
+
+  security_headers_config {
+    content_security_policy {
+      content_security_policy = join(" ", [
+        "default-src 'self';",
+        "script-src 'self';",
+        "style-src 'self' 'unsafe-inline';",
+        "img-src 'self' data:;",
+        "connect-src 'self';",
+        "font-src 'self';",
+        "object-src 'none';",
+        "base-uri 'self';",
+        "form-action 'self';",
+        "upgrade-insecure-requests",
+      ])
+      override = true
+    }
+
+    strict_transport_security {
+      access_control_max_age_sec = 63072000
+      include_subdomains         = true
+      preload                    = false
+      override                   = true
+    }
+
+    content_type_options {
+      override = true
+    }
+
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+  }
+}
+
 # ── CloudFront Distribution ────────────────────────────────────────────────────
 #
 # Routing design — two origins, same S3 bucket, different origin paths:
@@ -162,6 +203,29 @@ resource "aws_cloudfront_distribution" "cdn" {
     # Let per-object Cache-Control headers (set at deploy time) drive effective TTLs.
     # CloudFront respects Cache-Control: no-cache for index.html and
     # Cache-Control: max-age=31536000,immutable for hashed assets.
+    min_ttl     = 0
+    default_ttl = 86400
+    max_ttl     = 31536000
+  }
+
+  # embed.html — the iframe-able strip: same app origin, frame-friendly headers
+  ordered_cache_behavior {
+    path_pattern               = "embed.html"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    target_origin_id           = "s3-app"
+    viewer_protocol_policy     = "redirect-to-https"
+    compress                   = true
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.embed.id
+
+    forwarded_values {
+      query_string = false
+      cookies {
+        forward = "none"
+      }
+    }
+
+    # Same per-object Cache-Control regime as the default app behavior.
     min_ttl     = 0
     default_ttl = 86400
     max_ttl     = 31536000
