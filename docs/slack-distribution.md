@@ -17,7 +17,37 @@ Barometer does not read channel messages or store message history. Storm-front a
 
 These steps are intentionally separate. A successful Terraform apply does not mean Slack distribution is active.
 
-1. In [Slack app management](https://api.slack.com/apps), create or update the app from [`slack-app-manifest.yaml`](../slack-app-manifest.yaml) in a development workspace. The Events API URL cannot verify until the AWS API and secret value exist; return to the manifest after step 4 if Slack defers that setting.
+1. In [Slack app management](https://api.slack.com/apps), create the app in a development workspace from a **bootstrap manifest**, which is [`slack-app-manifest.yaml`](../slack-app-manifest.yaml) with the `event_subscriptions` block removed. Slack probes `request_url` the moment you submit a manifest containing it, and that probe cannot succeed yet. The handler checks the request signature before it answers Slack's `url_verification` challenge. The endpoint therefore returns `401` until step 3 creates it and step 4 populates the secret. Paste this to start:
+
+   ```yaml
+   _metadata:
+     major_version: 2
+     minor_version: 1
+
+   display_information:
+     name: Barometer
+     description: Internet-health outage, recovery, and storm-front alerts.
+     background_color: "#0b1f2a"
+
+   features:
+     bot_user:
+       display_name: Barometer
+       always_online: false
+
+   oauth_config:
+     redirect_urls:
+       - https://barometer.vinny.dev/api/slack/oauth/callback
+     scopes:
+       bot:
+         - incoming-webhook
+
+   settings:
+     incoming_webhooks:
+       incoming_webhooks_enabled: true
+     org_deploy_enabled: false
+     socket_mode_enabled: false
+     token_rotation_enabled: false
+   ```
 2. Copy the app's client id, client secret, and signing secret from Slack's Basic Information page.
 3. Add the non-secret client id to `infra/terraform.tfvars`, enable the feature, initialize Terraform, and deploy:
 
@@ -40,13 +70,23 @@ These steps are intentionally separate. A successful Terraform apply does not me
    }
    ```
 
-   Keep the values out of `terraform.tfvars`; Terraform does not manage the secret version.
+   Write it with the CLI:
+
+   ```bash
+   aws secretsmanager put-secret-value \
+     --secret-id "$(terraform -chdir=infra output -raw slack_app_secret_name)" \
+     --secret-string file://slack-secret.json
+   ```
+
+   Use a file rather than an inline `--secret-string` so the values stay out of shell history, then delete the file. Keep the values out of `terraform.tfvars`; Terraform does not manage the secret version.
 5. Reapply the manifest in Slack. Confirm the Events API request URL is verified and the OAuth redirect exactly matches `https://barometer.vinny.dev/api/slack/oauth/callback`.
 6. Verify the deployed public configuration without installing:
 
    ```bash
    curl --fail --silent --show-error https://barometer.vinny.dev/api/slack/config
    ```
+
+   CloudFront needs several minutes to deploy the new `/api/*` behavior. A `403` means the request still reaches the S3 origin, so wait and retry.
 
 7. In Slack's **Manage Distribution** page, complete the supplied checklist and activate public distribution. This makes the app an unlisted distributed app; Marketplace submission is not required for the shareable install flow.
 8. Open `https://barometer.vinny.dev/subscribe.html`, install into a test channel, and verify the confirmation message. Then exercise a real or controlled alert transition and confirm provider filtering.
@@ -59,7 +99,8 @@ These steps are intentionally separate. A successful Terraform apply does not me
 - Rate limits and transient Slack failures retry once with a bounded delay.
 - Revoked/missing webhooks are marked inactive; one subscriber cannot block delivery to others.
 - The `barometer-slack-api-errors` alarm targets the existing SNS alert topic.
-- Public installation can be closed without removing the owner webhook by setting `slack_subscriptions_enabled = false` and applying a reviewed Terraform plan. Note that disabling Slack's public distribution separately may remove the app from installed workspaces outside its original workspace.
+- **Setting `slack_subscriptions_enabled = false` destroys subscriber state.** The flag drives `count` on the module. Applying a plan with it off destroys the subscriptions DynamoDB table and schedules the KMS key for deletion after 30 days. Every subscriber's encrypted webhook goes with it. Point-in-time recovery is enabled on the table, so a restore is possible, but it is a manual recovery rather than a toggle. Read the plan before you apply it.
+- To stop new installs without destroying state, leave the Terraform flag on and turn off distribution in Slack. Note that disabling Slack's public distribution may remove the app from installed workspaces outside its original workspace. The owner-level `slack_webhook_url` is unaffected either way.
 
 ## Proof states
 
