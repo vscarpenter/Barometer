@@ -221,4 +221,24 @@ describe("runOnce", () => {
     await runOnce({ ...baseDeps([okAdapter("a", "operational")], store), historyMode: "current-only" });
     expect(store.readText("history/archive/index.json")).toBeNull();
   });
+
+  it("records probe latency into the recent sample's l map (pressure trend)", async () => {
+    const probeAdapter: ProviderAdapter = {
+      id: "dns",
+      fetchSnapshot: async () => ({
+        id: "dns",
+        displayName: "DNS",
+        status: "operational",
+        activeIncidents: [],
+        checkedAt: NOW.toISOString(),
+        sourceUrl: "https://dns",
+        latencyMs: 42,
+      }),
+    };
+    const store = new MemoryStore();
+    await runOnce(baseDeps([probeAdapter, okAdapter("a", "operational")], store));
+
+    const recent = await store.readJson("history/recent.json", RecentFileSchema, null as never);
+    expect(recent.samples[0]!.l).toEqual({ dns: 42 }); // status-page providers stay out of the map
+  });
 });

@@ -51,6 +51,7 @@ export const ProviderSnapshotSchema = z.object({
   activeIncidents: z.array(IncidentSchema),
   checkedAt: z.string(), // ISO 8601, when we fetched it
   sourceUrl: z.string(),
+  latencyMs: z.number().optional(), // active probes only: answer time from our single vantage point
 });
 export type ProviderSnapshot = z.infer<typeof ProviderSnapshotSchema>;
 

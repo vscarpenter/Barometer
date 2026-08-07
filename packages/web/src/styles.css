@@ -574,6 +574,23 @@ a {
   inline-size: 100%;
   block-size: 30px;
 }
+/* The pressure trend: probe answer time, one quiet line (probes only). */
+.card__latency {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.card__latency-trend {
+  inline-size: 64px;
+  block-size: 14px;
+  flex: none;
+  opacity: 0.7;
+}
 .card__uptime {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

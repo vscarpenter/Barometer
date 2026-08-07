@@ -185,10 +185,17 @@ function updateHistoryForMode(
     };
   }
 
+  const latencies = Object.fromEntries(
+    snapshots.filter((s) => s.latencyMs !== undefined).map((s) => [s.id, s.latencyMs!]),
+  );
   return {
     recent: appendRecent(
       inputs.prevRecent,
-      { t: context.nowIso, s: Object.fromEntries(snapshots.map((s) => [s.id, s.status])) },
+      {
+        t: context.nowIso,
+        s: Object.fromEntries(snapshots.map((s) => [s.id, s.status])),
+        ...(Object.keys(latencies).length > 0 ? { l: latencies } : {}),
+      },
       context.nowMs,
       context.retentionHours,
     ),

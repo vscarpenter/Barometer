@@ -66,6 +66,7 @@ export type StateFile = z.infer<typeof StateFileSchema>;
 export const RecentSampleSchema = z.object({
   t: z.string(), // ISO 8601
   s: z.record(z.string(), ProviderStatusSchema),
+  l: z.record(z.string(), z.number()).optional(), // probe latency ms (pressure trend), by provider id
 });
 export type RecentSample = z.infer<typeof RecentSampleSchema>;
 
