@@ -229,7 +229,9 @@ terraform -chdir=infra destroy -var-file=terraform.tfvars
 ## Observability & cost
 
 The Lambda emits structured JSON logs (per-provider outcome, run duration) and custom CloudWatch metrics under
-the `Barometer` namespace (`RunSuccess`, `RunDurationMs`, per-provider `FetchSuccess`, status counts). Two
+the `Barometer` namespace (`RunSuccess`, `RunDurationMs`, `ProvidersTotal`, status counts). The nine metrics
+carry no dimensions, so they stay inside CloudWatch's 10 free custom metrics; per-provider fetch results
+live in the logs. Two
 alarms watch the watcher — Lambda `Errors` and a missing `RunSuccess` heartbeat — and notify the SNS topic, so
 a broken Barometer pages you instead of silently serving stale green.
 

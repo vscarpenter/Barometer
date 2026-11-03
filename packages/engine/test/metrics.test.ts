@@ -29,11 +29,14 @@ describe("buildMetrics", () => {
     expect(byName("RunDurationMs")[0]?.Value).toBe(1234);
   });
 
-  it("emits per-provider FetchSuccess (0 for unknown, 1 otherwise)", () => {
-    const fetch = byName("FetchSuccess");
-    expect(fetch).toHaveLength(2);
-    expect(fetch.find((m) => m.Dimensions?.[0]?.Value === "good")?.Value).toBe(1);
-    expect(fetch.find((m) => m.Dimensions?.[0]?.Value === "bad")?.Value).toBe(0);
+  it("leaves per-provider fetch results to the logs, not metrics", () => {
+    expect(byName("FetchSuccess")).toHaveLength(0);
+  });
+
+  it("stays within CloudWatch's 10 free custom metrics", () => {
+    // Each name × dimension combination bills as its own metric past the free 10.
+    expect(metrics.every((m) => m.Dimensions === undefined)).toBe(true);
+    expect(new Set(metrics.map((m) => m.MetricName)).size).toBeLessThanOrEqual(10);
   });
 
   it("counts providers in each status bucket", () => {

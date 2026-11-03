@@ -450,8 +450,10 @@ Composable modules; no wildcard IAM.
 ## 11. Observability & cost
 
 - Structured JSON logs: per-provider fetch outcome (status, latency, retries), run duration, adapter failures.
-- Custom CloudWatch metrics (namespace `Barometer`): run duration, per-provider fetch success/failure,
-  count of providers in each status, `RunSuccess`.
+- Custom CloudWatch metrics (namespace `Barometer`): run duration, provider total, count of providers
+  in each status, `RunSuccess`. All dimensionless, so the nine metrics stay inside CloudWatch's 10 free
+  custom metrics. Per-provider fetch success lives in the logs; as a metric it billed $0.30 a month
+  per provider.
 - Meta-monitoring alarm (§10) closes the loop so a broken Barometer alerts rather than failing quietly.
 - **Expected cost: a few dollars/month at most.** ~8.6k Lambda invocations/month (tiny/short), ~tens of
   thousands of small S3 PUTs, minimal CloudFront traffic, SNS within free tier. README documents this.

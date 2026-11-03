@@ -23,6 +23,10 @@ const STATUS_METRIC: Record<ProviderStatus, string> = {
  * bucket is emitted every run — including 0 — so the graphs stay continuous and
  * you can alarm on e.g. "any provider in major_outage". Pure so it is
  * unit-testable without CloudWatch.
+ *
+ * Every metric is dimensionless so the namespace stays inside CloudWatch's
+ * 10 free custom metrics. Per-provider fetch results live in the structured
+ * logs; a per-provider metric would bill $0.30 a month for each provider.
  */
 export function buildMetrics(summary: SummaryFile, durationMs: number): MetricDatum[] {
   const counts: Record<ProviderStatus, number> = {
@@ -43,15 +47,6 @@ export function buildMetrics(summary: SummaryFile, durationMs: number): MetricDa
 
   for (const status of Object.keys(STATUS_METRIC) as ProviderStatus[]) {
     metrics.push({ MetricName: STATUS_METRIC[status], Value: counts[status], Unit: "Count" });
-  }
-
-  for (const p of summary.providers) {
-    metrics.push({
-      MetricName: "FetchSuccess",
-      Value: p.status === "unknown" ? 0 : 1,
-      Unit: "Count",
-      Dimensions: [{ Name: "Provider", Value: p.id }],
-    });
   }
   return metrics;
 }
